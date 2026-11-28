@@ -1,0 +1,782 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Roster Radar</title>
+<meta name="theme-color" content="#1d7a4c">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: one narrow column (phone-first): header + account chips, alert band, three tabs. */
+:root {
+  --bg: #eef2ef; --surface: #ffffff; --ink: #16201a; --muted: #5a6a61; --line: #d6ddd8;
+  --accent: #1d7a4c; --accent-ink: #ffffff; --accent-soft: #dcefe4;
+  --danger: #b8392a; --danger-soft: #f8e1dd; --warn: #9a6512; --warn-soft: #f7ecd6;
+  --chip: #e6ebe7;
+  --display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1411; --surface: #162019; --ink: #e4ebe6; --muted: #92a299; --line: #283430;
+    --accent: #47c084; --accent-ink: #08130d; --accent-soft: #19382a;
+    --danger: #ff7e6b; --danger-soft: #3d1e19; --warn: #e9b450; --warn-soft: #3a2d14;
+    --chip: #222d27; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink); font: 15px/1.45 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 40px);
+}
+.wrap { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+header { padding-top: calc(env(safe-area-inset-top, 0px) + 18px); display: flex; flex-direction: column; gap: 12px; }
+.brand { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font: 700 30px/1 var(--display); letter-spacing: .01em; margin: 0; text-transform: uppercase; }
+h1 span { color: var(--accent); }
+h2 { font: 600 20px/1.1 var(--display); text-transform: uppercase; letter-spacing: .03em; margin: 0; text-wrap: balance; }
+.meta { color: var(--muted); font-size: 13px; }
+form.login { display: flex; gap: 8px; flex-wrap: wrap; }
+input[type=text], input[type=search] {
+  flex: 1 1 200px; min-width: 0; font: inherit; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+}
+.panel > input[type=search] { flex: none; width: 100%; }
+input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button, a.btn {
+  font: 600 15px/1 var(--display); letter-spacing: .06em; text-transform: uppercase; text-decoration: none;
+  border: 0; border-radius: 8px; padding: 11px 16px; cursor: pointer; display: inline-block;
+  background: var(--accent); color: var(--accent-ink);
+}
+button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+button:disabled { opacity: .55; cursor: progress; }
+.status { font-size: 13px; color: var(--muted); min-height: 1.2em; }
+.status.err { color: var(--danger); }
+
+.accounts { display: flex; flex-wrap: wrap; gap: 6px; }
+.acct { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 5px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
+.acct b { font: 600 13px/1 var(--display); letter-spacing: .07em; text-transform: uppercase; }
+.acct.err { border-color: var(--danger); color: var(--danger); }
+.acct.off { color: var(--muted); }
+.acct a { color: var(--accent); font-weight: 600; text-decoration: none; }
+.acct a:hover { text-decoration: underline; }
+
+.alert { background: var(--danger-soft); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.alert.clear { background: var(--accent-soft); }
+.alert-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.alert-num { font: 700 34px/1 var(--display); color: var(--danger); font-variant-numeric: tabular-nums; }
+.alert.clear .alert-num { color: var(--accent); }
+.alert-list { display: flex; flex-direction: column; gap: 6px; }
+.alert-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 14px; }
+
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tab { background: none; color: var(--muted); border-radius: 0; padding: 10px 12px; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.tab[aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); }
+section.panel { display: flex; flex-direction: column; gap: 12px; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.p-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.p-name { font: 600 21px/1.1 var(--display); background: none; color: var(--ink); padding: 0; text-transform: none; letter-spacing: .01em; text-align: left; }
+button.p-name:hover { color: var(--accent); }
+.p-sub { color: var(--muted); font-size: 13px; }
+.summary { font-size: 14px; }
+.summary b { font-variant-numeric: tabular-nums; }
+.rows { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.row:last-child { border-bottom: 0; }
+.row .lg { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.row a { color: var(--accent); font-size: 13px; text-decoration: none; font-weight: 500; }
+.row a:hover { text-decoration: underline; }
+.src { font: 600 11px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 3px 5px 2px; }
+
+.pill { font: 600 12px/1 var(--display); letter-spacing: .07em; text-transform: uppercase; padding: 5px 8px 4px; border-radius: 999px; background: var(--chip); color: var(--ink); white-space: nowrap; }
+.pill.start { background: var(--accent); color: var(--accent-ink); }
+.pill.bench { background: var(--chip); color: var(--muted); }
+.pill.ir, .pill.taxi { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+.pill.vs { background: transparent; border: 1px dashed var(--muted); color: var(--muted); }
+.pill.sev-high { background: var(--danger); color: var(--surface); }
+.pill.sev-mid { background: var(--warn-soft); color: var(--warn); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 13px; padding: 3px 9px; border-radius: 6px; background: var(--chip); }
+.chip.start { background: var(--danger-soft); color: var(--danger); font-weight: 600; }
+
+.tbl-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font: 600 13px/1 var(--display); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr:last-child td { border-bottom: 0; }
+td button.p-name { font-size: 17px; }
+
+.results { display: flex; flex-direction: column; gap: 4px; }
+.result { display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; width: 100%;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); text-transform: none; letter-spacing: 0; font: 500 15px/1.3 var(--body); padding: 10px 12px; }
+.result:hover { border-color: var(--accent); }
+.result small { color: var(--muted); font-weight: 400; }
+.empty { color: var(--muted); padding: 18px 4px; }
+.ww-controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: end; }
+.ww-controls label { display: flex; flex-direction: column; gap: 4px; font: 600 13px/1 var(--display); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.ww-controls label span { display: none; }
+.ww-controls select, .ww-controls input { font: 15px/1.2 var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; }
+.ww-controls select { max-width: 100%; min-width: 0; }
+.ww-controls input { width: 5.5em; }
+.ww-league { display: flex; flex-direction: column; gap: 12px; }
+.ww-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ww-pos { font: 600 16px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 6px 0 -4px; }
+td.rank { color: var(--muted); width: 1%; padding-right: 0; }
+td.avg { font: 600 17px/1 var(--display); }
+td.who { white-space: normal; min-width: 9em; }
+.ww-controls label.ww-check { flex-direction: row; align-items: center; gap: 8px; padding-bottom: 10px; color: var(--ink); cursor: pointer; }
+.ww-controls .ww-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+tr.mine td { background: var(--accent-soft); }
+.pill.you { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
+td.who .tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 5px; }
+td.games { color: var(--muted); font-size: 13px; }
+.pill.fa { background: var(--accent-soft); color: var(--accent); }
+.pill.wv { background: var(--warn-soft); color: var(--warn); }
+@media (prefers-reduced-motion: no-preference) { .card, .alert { animation: rise .18s ease-out; } }
+@keyframes rise { from { transform: translateY(3px); } to { transform: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>Roster <span>Radar</span></h1>
+      <div class="meta" id="meta"></div>
+    </div>
+    <form class="login" id="login">
+      <input type="text" id="username" placeholder="Sleeper username" autocomplete="username" autocapitalize="off" spellcheck="false" aria-label="Sleeper username">
+      <button type="submit" id="loadBtn">Load my teams</button>
+      <button type="button" class="ghost" id="refreshBtn" hidden title="Re-download rosters and injury statuses">Refresh</button>
+    </form>
+    <div class="accounts" id="accounts"></div>
+    <div class="status" id="status" role="status"></div>
+  </header>
+
+  <div id="alert"></div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-lookup" aria-selected="true" data-tab="lookup">Player lookup</button>
+    <button class="tab" role="tab" id="tab-injuries" aria-selected="false" data-tab="injuries">Injury report</button>
+    <button class="tab" role="tab" id="tab-exposure" aria-selected="false" data-tab="exposure">All my players</button>
+    <button class="tab" role="tab" id="tab-waivers" aria-selected="false" data-tab="waivers">Waiver wire</button>
+  </nav>
+
+  <section class="panel" id="panel-lookup">
+    <input type="search" id="search" placeholder="Type a player name, e.g. one you just got a notification about" aria-label="Search players" autocomplete="off">
+    <div class="results" id="results"></div>
+    <div id="detail"></div>
+  </section>
+  <section class="panel" id="panel-injuries" hidden></section>
+  <section class="panel" id="panel-exposure" hidden>
+    <input type="search" id="expFilter" placeholder="Filter by name, position or NFL team" aria-label="Filter players" autocomplete="off">
+    <div id="expTable"></div>
+  </section>
+  <section class="panel" id="panel-waivers" hidden>
+    <div class="ww-controls">
+      <label for="wwLeague">League<select id="wwLeague"></select></label>
+      <label for="wwN">Show top<input type="number" id="wwN" min="1" max="25" value="5" inputmode="numeric"></label>
+      <label for="wwX">Average of last<input type="number" id="wwX" min="1" max="17" value="3" inputmode="numeric"><span>games</span></label>
+      <label class="ww-check" for="wwMine"><input type="checkbox" id="wwMine">Compare with my players</label>
+    </div>
+    <div class="status" id="wwStatus" role="status"></div>
+    <div id="wwOut"></div>
+  </section>
+</div>
+
+<script>
+"use strict";
+const SERVER_ENABLED = false; // false in the Sleeper-only (GitHub Pages) build
+const API = "https://api.sleeper.app/v1";
+const PLAYERS_KEY = "rr.players4";
+const PLAYERS_MAX_AGE = 6 * 3600 * 1000; // Sleeper asks apps not to pull the full player list too often
+const SEVERITY = { Out: 3, IR: 3, PUP: 3, Sus: 3, COV: 3, NA: 3, DNR: 3, Doubtful: 2, Questionable: 1 };
+const SLOT_LABEL = { SUPER_FLEX: "SF", FLEX: "FLEX", REC_FLEX: "W/T", WRRB_FLEX: "W/R", IDP_FLEX: "IDP" };
+const PLATFORM = { sleeper: "Sleeper", yahoo: "Yahoo", espn: "ESPN" };
+
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } },
+};
+
+// Small DOM builder: text is always set as text, never as markup.
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+  return el;
+}
+
+async function get(path) {
+  const r = await fetch(API + path);
+  if (!r.ok) throw new Error(`Sleeper returned ${r.status}`);
+  return r.json();
+}
+
+let S = null;
+function setStatus(msg, err) { const s = $("status"); s.textContent = msg; s.classList.toggle("err", !!err); }
+
+// ---------- data sources ----------
+async function loadPlayers(force) {
+  if (!force) {
+    try {
+      const c = JSON.parse(store.get(PLAYERS_KEY) || "null");
+      if (c && Date.now() - c.ts < PLAYERS_MAX_AGE) return c;
+    } catch {}
+  }
+  const raw = await get("/players/nfl");
+  const data = {};
+  for (const [id, p] of Object.entries(raw)) {
+    const name = p.full_name || [p.first_name, p.last_name].filter(Boolean).join(" ");
+    if (!name) continue;
+    const d = { n: name, p: p.position || "", t: p.team || "FA", s: p.injury_status || "", b: p.injury_body_part || "" };
+    if (Array.isArray(p.fantasy_positions) && p.fantasy_positions.some((x) => x !== d.p)) d.f = p.fantasy_positions;
+    if (p.yahoo_id) d.y = String(p.yahoo_id);
+    if (p.espn_id) d.e = String(p.espn_id);
+    data[id] = d;
+  }
+  const c = { ts: Date.now(), data };
+  store.set(PLAYERS_KEY, JSON.stringify(c));
+  return c;
+}
+
+async function loadSleeper(username, nfl) {
+  if (!username) return { platform: "sleeper", status: "skipped", leagues: [] };
+  const user = await get("/user/" + encodeURIComponent(username));
+  if (!user || !user.user_id) return { platform: "sleeper", status: "error", message: `No Sleeper account named "${username}"`, leagues: [] };
+  const season = nfl.league_season || nfl.season;
+  const week = nfl.week || nfl.display_week || 0;
+  const inSeason = nfl.season_type === "regular" || nfl.season_type === "post";
+  const raw = (await get(`/user/${user.user_id}/leagues/nfl/${season}`)) || [];
+  const leagues = (await Promise.all(raw.map(async (L) => {
+    const doMatchups = inSeason && week > 0 && L.status === "in_season";
+    const [rosters, users, matchups] = await Promise.all([
+      get(`/league/${L.league_id}/rosters`),
+      get(`/league/${L.league_id}/users`),
+      doMatchups ? get(`/league/${L.league_id}/matchups/${week}`).catch(() => null) : null,
+    ]);
+    const mine = (rosters || []).find((r) => r.owner_id === user.user_id || (r.co_owners || []).includes(user.user_id));
+    if (!mine) return null;
+    const teamName = (uid) => { const u = (users || []).find((x) => x.user_id === uid); return u ? (u.metadata && u.metadata.team_name) || u.display_name : "Opponent"; };
+    let opp = null;
+    if (Array.isArray(matchups)) {
+      const me = matchups.find((m) => m.roster_id === mine.roster_id);
+      const them = me && me.matchup_id != null && matchups.find((m) => m.matchup_id === me.matchup_id && m.roster_id !== mine.roster_id);
+      if (them) {
+        const oppRoster = rosters.find((r) => r.roster_id === them.roster_id);
+        opp = { name: teamName(oppRoster && oppRoster.owner_id), starters: (them.starters || []).filter((x) => x && x !== "0") };
+      }
+    }
+    const slots = (L.roster_positions || []).filter((p) => p !== "BN" && p !== "IR" && p !== "TAXI");
+    const startIdx = new Map();
+    (mine.starters || []).forEach((pid, i) => { if (pid && pid !== "0") startIdx.set(pid, i); });
+    const reserve = new Set(mine.reserve || []), taxi = new Set(mine.taxi || []);
+    const players = (mine.players || []).map((pid) => {
+      if (startIdx.has(pid)) { const s = slots[startIdx.get(pid)] || ""; return { ref: { sleeper: pid }, role: "start", slot: SLOT_LABEL[s] || s }; }
+      return { ref: { sleeper: pid }, role: reserve.has(pid) ? "ir" : taxi.has(pid) ? "taxi" : "bench", slot: "" };
+    });
+    return { key: L.league_id, name: L.name, url: `https://sleeper.com/leagues/${L.league_id}/team`, bestBall: !!(L.settings && L.settings.best_ball), players, opp,
+      allRostered: (rosters || []).flatMap((r) => r.players || []), positions: slotPositions(L.roster_positions), scoring: L.scoring_settings || {}, clearDays: (L.settings && L.settings.waiver_clear_days) ?? 2 };
+  }))).filter(Boolean);
+  return { platform: "sleeper", status: "ok", leagues };
+}
+
+// Yahoo and ESPN come from this app's own server. When the page runs somewhere without it
+// (e.g. opened as a plain file), those sources are simply left out.
+async function loadServer(platform) {
+  if (!SERVER_ENABLED) return { platform, status: "unavailable", leagues: [] };
+  try {
+    const r = await fetch("api/" + platform, { credentials: "same-origin", headers: { Accept: "application/json" } });
+    if (r.status === 401) { location.reload(); return { platform, status: "unavailable", leagues: [] }; }
+    if (!(r.headers.get("content-type") || "").includes("json")) return { platform, status: "unavailable", leagues: [] };
+    const j = await r.json();
+    return Object.assign({ leagues: [] }, j, { platform });
+  } catch {
+    return { platform, status: "unavailable", leagues: [] };
+  }
+}
+
+// ---------- matching players across apps ----------
+let IDX = null;
+function cleanName(s) { return norm(s).replace(/\b(jr|sr|ii|iii|iv|v)\b/g, "").replace(/\s+/g, " ").trim(); }
+function buildIndex(players) {
+  const y = new Map(), e = new Map(), n = new Map();
+  for (const [pid, p] of Object.entries(players)) {
+    if (p.y) y.set(p.y, pid);
+    if (p.e) e.set(p.e, pid);
+    const k = cleanName(p.n) + "|" + p.p;
+    const prev = n.get(k);
+    if (!prev || (players[prev].t === "FA" && p.t !== "FA")) n.set(k, pid);
+  }
+  return { y, e, n };
+}
+function resolve(ref, info, players, extra) {
+  if (ref.sleeper) return ref.sleeper;
+  if (ref.yahoo && IDX.y.has(ref.yahoo)) return IDX.y.get(ref.yahoo);
+  if (ref.espn && IDX.e.has(ref.espn)) return IDX.e.get(ref.espn);
+  if (info.pos === "DEF" && info.team && players[info.team]) return info.team;
+  const k = cleanName(info.name || "") + "|" + (info.pos || "");
+  if (IDX.n.has(k)) return IDX.n.get(k);
+  const pid = "x:" + k;
+  if (!extra[pid]) extra[pid] = { n: info.name || "Unknown player", p: info.pos || "", t: info.team || "", s: "", b: "" };
+  return pid;
+}
+
+async function load(username, forcePlayers) {
+  setStatus("Loading your teams…");
+  const nflP = get("/state/nfl");
+  const playersP = loadPlayers(forcePlayers);
+  const sleeperP = nflP.then((nfl) => loadSleeper(username, nfl)).catch((e) => ({ platform: "sleeper", status: "error", message: e.message, leagues: [] }));
+  const [nfl, players, ...sources] = await Promise.all([nflP, playersP, sleeperP, loadServer("yahoo"), loadServer("espn")]);
+
+  if (!IDX || IDX.ts !== players.ts) { IDX = buildIndex(players.data); IDX.ts = players.ts; }
+  const extra = {};
+  const leagues = [], mineIdx = new Map(), vsIdx = new Map(), extStatus = new Map();
+  const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
+  for (const src of sources) {
+    for (const L of src.leagues || []) {
+      const league = { id: src.platform + ":" + L.key, key: L.key, platform: src.platform, name: L.name, url: L.url, bestBall: !!L.bestBall, teamName: L.teamName || "", src: L, mine: [] };
+      leagues.push(league);
+      for (const pl of L.players || []) {
+        const pid = resolve(pl.ref || {}, pl, players.data, extra);
+        push(mineIdx, pid, { league, role: pl.role, slot: pl.slot || "" });
+        league.mine.push({ pid, role: pl.role, slot: pl.slot || "" });
+        if (pl.status) push(extStatus, pid, { s: pl.status, b: pl.note || "" });
+      }
+      if (L.opp) for (const pid of L.opp.starters) push(vsIdx, pid, { league, opp: L.opp.name });
+    }
+  }
+  leagues.sort((a, b) => a.name.localeCompare(b.name));
+  // A player's status is the most serious one reported by any of your apps.
+  const merged = new Map();
+  for (const pid of mineIdx.keys()) {
+    const base = players.data[pid] || extra[pid];
+    let best = { s: base.s, b: base.b };
+    for (const x of extStatus.get(pid) || []) if (sev(x.s) > sev(best.s)) best = x;
+    merged.set(pid, Object.assign({}, base, best));
+  }
+  return { nfl, season: nfl.league_season || nfl.season, week: nfl.week || 0, sources, leagues, players: players.data, extra, merged, playersTs: players.ts, mineIdx, vsIdx, loadedAt: Date.now() };
+}
+
+// ---------- rendering ----------
+const P = (pid) => S.merged.get(pid) || S.players[pid] || S.extra[pid] || { n: pid, p: "", t: "", s: "", b: "" };
+const sev = (s) => SEVERITY[s] || 0;
+const ago = (ts) => { const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+
+function statusPill(p) {
+  if (!p.s) return null;
+  return h("span", { class: "pill " + (sev(p.s) >= 2 ? "sev-high" : "sev-mid") }, p.s + (p.b ? " · " + p.b : ""));
+}
+function rolePill(u) {
+  if (u.role === "start") return h("span", { class: "pill start" }, "Starting" + (u.slot ? " · " + u.slot : ""));
+  return h("span", { class: "pill " + u.role }, { bench: "Bench", ir: "IR slot", taxi: "Taxi" }[u.role] || "Bench");
+}
+const srcTag = (L) => h("span", { class: "src" }, PLATFORM[L.platform]);
+function nameBtn(pid) { return h("button", { class: "p-name", type: "button", onclick: () => showPlayer(pid, true) }, P(pid).n); }
+function sub(p) { return h("span", { class: "p-sub" }, [p.p, p.t].filter(Boolean).join(" · ")); }
+
+function renderAccounts() {
+  const box = $("accounts"); box.replaceChildren();
+  if (!S) return;
+  for (const src of S.sources) {
+    const name = h("b", {}, PLATFORM[src.platform]);
+    const n = (src.leagues || []).length;
+    if (src.status === "unavailable") continue;
+    if (src.status === "ok") {
+      box.append(h("span", { class: "acct" }, name, `${n} team${n === 1 ? "" : "s"}`));
+      if (src.message) box.append(h("span", { class: "acct err" }, h("b", {}, PLATFORM[src.platform]), src.message));
+    }
+    else if (src.status === "skipped") box.append(h("span", { class: "acct off" }, name, "enter your username above"));
+    else if (src.status === "not_configured") box.append(h("span", { class: "acct off" }, name, "not set up yet"));
+    else if (src.status === "not_connected") box.append(h("span", { class: "acct" + (src.message ? " err" : "") }, name, src.message ? src.message + " " : "", h("a", { href: "yahoo/connect" }, "Connect Yahoo")));
+    else box.append(h("span", { class: "acct err" }, name, src.message || "couldn't load", src.platform === "yahoo" ? [" ", h("a", { href: "yahoo/connect" }, "Reconnect")] : null));
+  }
+}
+
+function renderMeta() {
+  $("meta").textContent = S ? `${S.leagues.length} teams · ${S.season}${S.week ? " · Week " + S.week : ""}` : "";
+  if (S) setStatus(`Rosters loaded ${ago(S.loadedAt)} · Sleeper injury list from ${ago(S.playersTs)}`);
+}
+
+function renderAlert() {
+  const box = $("alert"); box.replaceChildren();
+  if (!S) return;
+  const hits = [];
+  for (const [pid, uses] of S.mineIdx) {
+    const p = P(pid);
+    if (sev(p.s) < 2) continue;
+    const starting = uses.filter((u) => u.role === "start" && !u.league.bestBall);
+    if (starting.length) hits.push({ pid, p, starting });
+  }
+  hits.sort((a, b) => sev(b.p.s) - sev(a.p.s) || b.starting.length - a.starting.length);
+  const spots = hits.reduce((n, x) => n + x.starting.length, 0);
+  if (!hits.length) {
+    box.append(h("div", { class: "alert clear" }, h("div", { class: "alert-head" },
+      h("span", { class: "alert-num" }, "0"), h("h2", {}, "Out or doubtful players in your starting lineups"))));
+    return;
+  }
+  box.append(h("div", { class: "alert" },
+    h("div", { class: "alert-head" }, h("span", { class: "alert-num" }, spots),
+      h("h2", {}, spots === 1 ? "Lineup spot held by an Out or Doubtful player" : "Lineup spots held by Out or Doubtful players")),
+    h("div", { class: "alert-list" }, hits.map((x) => h("div", { class: "alert-row" },
+      nameBtn(x.pid), statusPill(x.p),
+      h("span", { class: "p-sub" }, "starting in " + x.starting.map((u) => `${u.league.name} (${PLATFORM[u.league.platform]})`).join(", ")))))));
+}
+
+function playerCard(pid, opts = {}) {
+  const p = P(pid), uses = S.mineIdx.get(pid) || [], vs = S.vsIdx.get(pid) || [];
+  const starts = uses.filter((u) => u.role === "start").length;
+  const card = h("div", { class: "card" },
+    h("div", { class: "p-head" }, opts.big ? h("span", { class: "p-name" }, p.n) : nameBtn(pid), sub(p), statusPill(p)),
+    h("div", { class: "summary" }, uses.length
+      ? [`On `, h("b", {}, uses.length), ` of your ${S.leagues.length} teams · starting in `, h("b", {}, starts)]
+      : "Not on any of your teams."));
+  if (uses.length) {
+    card.append(h("div", { class: "rows" }, uses.slice()
+      .sort((a, b) => (a.role === "start" ? 0 : 1) - (b.role === "start" ? 0 : 1) || a.league.name.localeCompare(b.league.name))
+      .map((u) => h("div", { class: "row" },
+        h("span", { class: "lg" }, srcTag(u.league), u.league.name, u.league.bestBall ? h("span", { class: "p-sub" }, "(best ball)") : null),
+        rolePill(u), h("a", { href: u.league.url, target: "_blank", rel: "noopener" }, "Open in " + PLATFORM[u.league.platform])))));
+  }
+  if (vs.length) {
+    card.append(h("div", { class: "p-sub" }, "Your opponent this week is starting this player:"),
+      h("div", { class: "rows" }, vs.map((v) => h("div", { class: "row" }, h("span", { class: "lg" }, srcTag(v.league), v.league.name), h("span", { class: "pill vs" }, "vs " + v.opp)))));
+  }
+  return card;
+}
+
+function showPlayer(pid, switchTab) {
+  if (switchTab) selectTab("lookup");
+  $("results").replaceChildren();
+  $("search").value = P(pid).n;
+  $("detail").replaceChildren(playerCard(pid, { big: true }));
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function norm(s) { return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim(); }
+function renderSearch() {
+  const q = norm($("search").value), out = $("results");
+  out.replaceChildren(); $("detail").replaceChildren();
+  if (!S || q.length < 2) return;
+  const scored = [];
+  const consider = (pid, p) => {
+    const n = norm(p.n), i = n.indexOf(q);
+    if (i < 0 && !n.split(" ").some((w) => w.startsWith(q))) return;
+    scored.push([S.mineIdx.has(pid) ? 0 : 1, p.t && p.t !== "FA" ? 0 : 1, i === 0 ? 0 : 1, n.length, pid]);
+  };
+  for (const [pid, p] of Object.entries(S.players)) consider(pid, p);
+  for (const [pid, p] of Object.entries(S.extra)) consider(pid, p);
+  scored.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]);
+  const top = scored.slice(0, 8).map((x) => x[4]);
+  if (!top.length) { out.append(h("div", { class: "empty" }, "No NFL player matches that name.")); return; }
+  if (top.length === 1 || norm(P(top[0]).n) === q) { $("detail").replaceChildren(playerCard(top[0], { big: true })); if (top.length === 1) return; }
+  for (const pid of top) {
+    const p = P(pid), n = (S.mineIdx.get(pid) || []).length;
+    out.append(h("button", { class: "result", type: "button", onclick: () => showPlayer(pid) },
+      h("span", {}, p.n, " ", h("small", {}, [p.p, p.t].filter(Boolean).join(" · "))),
+      h("small", {}, n ? `on ${n} of your teams` : "not rostered")));
+  }
+}
+
+function renderInjuries() {
+  const panel = $("panel-injuries"); panel.replaceChildren();
+  if (!S) return;
+  const list = [...S.mineIdx.keys()].filter((pid) => P(pid).s)
+    .map((pid) => ({ pid, p: P(pid), starts: S.mineIdx.get(pid).filter((u) => u.role === "start").length }))
+    .sort((a, b) => sev(b.p.s) - sev(a.p.s) || b.starts - a.starts || a.p.n.localeCompare(b.p.n));
+  if (!list.length) { panel.append(h("div", { class: "empty" }, "None of your rostered players carry an injury designation right now.")); return; }
+  for (const x of list) {
+    panel.append(h("div", { class: "card" },
+      h("div", { class: "p-head" }, nameBtn(x.pid), sub(x.p), statusPill(x.p)),
+      h("div", { class: "chips" }, S.mineIdx.get(x.pid).map((u) => h("span", { class: "chip" + (u.role === "start" ? " start" : "") },
+        `${u.league.name} (${PLATFORM[u.league.platform]})` + (u.role === "start" ? " · starting" : u.role === "ir" ? " · IR slot" : ""))))));
+  }
+}
+
+function renderExposure() {
+  const box = $("expTable"); box.replaceChildren();
+  if (!S) return;
+  const f = norm($("expFilter").value);
+  const rows = [...S.mineIdx.entries()].map(([pid, uses]) => ({ pid, p: P(pid), n: uses.length, s: uses.filter((u) => u.role === "start").length }))
+    .filter((r) => !f || norm(`${r.p.n} ${r.p.p} ${r.p.t}`).includes(f))
+    .sort((a, b) => b.n - a.n || b.s - a.s || a.p.n.localeCompare(b.p.n));
+  if (!rows.length) { box.append(h("div", { class: "empty" }, "No players match that filter.")); return; }
+  box.append(h("div", { class: "tbl-wrap" }, h("table", {},
+    h("thead", {}, h("tr", {}, h("th", {}, "Player"), h("th", {}, "Pos"), h("th", {}, "Team"), h("th", {}, "Status"), h("th", { class: "num" }, "Teams"), h("th", { class: "num" }, "Starting"))),
+    h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, nameBtn(r.pid)), h("td", {}, r.p.p), h("td", {}, r.p.t), h("td", {}, statusPill(r.p) || "—"),
+      h("td", { class: "num" }, r.n), h("td", { class: "num" }, r.s)))))));
+}
+
+
+// ---------- waiver wire ----------
+// Positions as the waiver wire groups them, in display order.
+const WW_POS = ["QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", "DB"];
+const IDP = new Set(["DL", "LB", "DB"]);
+const POS_ALIAS = { DE: "DL", DT: "DL", NT: "DL", EDR: "DL", CB: "DB", S: "DB", SS: "DB", FS: "DB", OLB: "LB", ILB: "LB", MLB: "LB", "D/ST": "DEF", DST: "DEF" };
+// Which positions can fill each Sleeper lineup slot.
+const SLEEPER_SLOT = { QB: ["QB"], RB: ["RB"], WR: ["WR"], TE: ["TE"], K: ["K"], DEF: ["DEF"], DL: ["DL"], LB: ["LB"], DB: ["DB"],
+  FLEX: ["RB", "WR", "TE"], SUPER_FLEX: ["QB", "RB", "WR", "TE"], REC_FLEX: ["WR", "TE"], WRRB_FLEX: ["RB", "WR"], IDP_FLEX: ["DL", "LB", "DB"],
+  DE: ["DL"], DT: ["DL"], CB: ["DB"], S: ["DB"] };
+function slotPositions(slots) {
+  const set = new Set();
+  for (const s of slots || []) for (const p of SLEEPER_SLOT[s] || []) set.add(p);
+  return WW_POS.filter((p) => set.has(p));
+}
+// A player's waiver-wire group: DE/DT become DL, CB/S become DB, and so on.
+// Every waiver-wire group a player is eligible for (e.g. an edge rusher listed at LB and DL gets both).
+function cposAll(p) {
+  const out = [];
+  if (!p) return out;
+  for (const raw of [p.p, ...(p.f || [])]) { const x = POS_ALIAS[raw] || raw; if (WW_POS.includes(x) && !out.includes(x)) out.push(x); }
+  return out;
+}
+function cpos(p) {
+  if (!p) return "";
+  for (const raw of [p.p, ...(p.f || [])]) { const x = POS_ALIAS[raw] || raw; if (WW_POS.includes(x)) return x; }
+  return "";
+}
+const idb = {
+  db: null,
+  open() {
+    if (this.db) return this.db;
+    this.db = new Promise((res) => {
+      try {
+        const r = indexedDB.open("roster-radar", 1);
+        r.onupgradeneeded = () => r.result.createObjectStore("kv");
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => res(null);
+      } catch { res(null); }
+    });
+    return this.db;
+  },
+  async get(k) {
+    const db = await this.open(); if (!db) return undefined;
+    return new Promise((res) => { try { const r = db.transaction("kv").objectStore("kv").get(k); r.onsuccess = () => res(r.result); r.onerror = () => res(undefined); } catch { res(undefined); } });
+  },
+  async set(k, v) {
+    const db = await this.open(); if (!db) return;
+    try { db.transaction("kv", "readwrite").objectStore("kv").put(v, k); } catch {}
+  },
+};
+let WW = null, wwRun = 0;
+const clamp = (v, lo, hi, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+
+async function loadWeek(season, week, current) {
+  const key = `stats2:${season}:${week}`;
+  if (!current) { const c = await idb.get(key); if (c) return c; }
+  const raw = await get(`/stats/nfl/regular/${season}/${week}`);
+  const rows = Array.isArray(raw) ? Object.fromEntries(raw.filter((x) => x && x.player_id).map((x) => [x.player_id, x.stats || {}])) : (raw || {});
+  const data = {};
+  for (const [pid, st] of Object.entries(rows)) {
+    const p = S.players[pid];
+    if (!p || !cpos(p) || !st) continue;
+    if (!(st.gp > 0) && !(p.p === "DEF" && st.pts_std != null)) continue; // only games actually played
+    const t = {};
+    for (const [k, v] of Object.entries(st)) if (typeof v === "number" && v !== 0) t[k] = v;
+    data[pid] = t;
+  }
+  if (!current) idb.set(key, data);
+  return data;
+}
+async function ensureWeeks() {
+  if (WW.weeks) return WW.weeks;
+  const last = S.nfl.season_type === "regular" ? S.week : S.nfl.season_type === "post" ? 18 : 0;
+  const todo = []; for (let w = last; w >= 1; w--) todo.push(w);
+  const weeks = []; let i = 0;
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    while (i < todo.length) { const w = todo[i++]; weeks.push({ week: w, data: await loadWeek(S.season, w, w === S.week) }); }
+  }));
+  WW.weeks = weeks.sort((a, b) => b.week - a.week);
+  return WW.weeks;
+}
+
+function sleeperScorer(sc) {
+  const keys = Object.entries(sc || {}).filter(([, v]) => typeof v === "number" && v !== 0);
+  return (st) => { let t = 0; for (const [k, v] of keys) { const x = st[k]; if (x) t += x * v; } return t; };
+}
+// Typical IDP scoring, used when a league's exact defensive-player scoring isn't available.
+function idpPoints(st) {
+  return (st.idp_tkl_solo || 0) + 0.5 * (st.idp_tkl_ast || 0) + 2 * (st.idp_sack || 0) + 3 * (st.idp_int || 0) + 2 * (st.idp_ff || 0)
+    + 2 * (st.idp_fum_rec || 0) + 6 * (st.idp_def_td || 0) + (st.idp_pass_def || 0) + 2 * (st.idp_safe || 0);
+}
+function approxScorer(rec) {
+  return (st, p) => { const g = cpos(p); return IDP.has(g) ? idpPoints(st) : (st.pts_std || 0) + (g === "K" || g === "DEF" ? 0 : rec * (st.rec || 0)); };
+}
+function leagueDetail(L) {
+  if (WW.details.has(L.id)) return WW.details.get(L.id);
+  const pr = (async () => {
+    if (L.platform === "sleeper") {
+      const src = L.src, waivers = new Set();
+      const weeks = [S.week, S.week - 1].filter((w) => w > 0);
+      const txs = (await Promise.all(weeks.map((w) => get(`/league/${L.key}/transactions/${w}`).catch(() => [])))).flat();
+      const cutoff = Date.now() - (src.clearDays || 2) * 86400000;
+      for (const t of txs) if (t && t.status === "complete" && t.drops && (t.status_updated || t.created) > cutoff) for (const pid of Object.keys(t.drops)) waivers.add(pid);
+      return { rostered: new Set(src.allRostered), waivers, positions: src.positions, score: sleeperScorer(src.scoring), note: "Points use your league's scoring." };
+    }
+    const q = L.platform === "yahoo" ? "key" : "id";
+    const r = await fetch(`api/${L.platform}/league?${q}=${encodeURIComponent(L.key)}`, { credentials: "same-origin", headers: { Accept: "application/json" } });
+    const j = await r.json().catch(() => ({}));
+    if (j.status !== "ok") throw new Error(j.message || "Couldn't load this league's players.");
+    const ids = (list) => new Set((list || []).map((x) => resolve(x.ref || {}, x, S.players, S.extra)));
+    const recTxt = j.rec ? `${j.rec} per catch` : "no points per catch";
+    const positions = WW_POS.filter((p) => (j.positions || []).includes(p));
+    const idpTxt = positions.some((p) => IDP.has(p)) ? " Defensive players use typical IDP scoring." : "";
+    return { rostered: ids(j.rostered), waivers: ids(j.waivers), positions, score: approxScorer(j.rec || 0), note: `Points are close to your league's scoring: standard, ${recTxt}.${idpTxt}` };
+  })();
+  WW.details.set(L.id, pr);
+  pr.catch(() => WW.details.delete(L.id));
+  return pr;
+}
+
+function rankLeague(det, N, X, L, compare) {
+  // Positions come from the league's starting lineup slots. If those aren't known, fall back to the positions people roster.
+  const positions = det.positions && det.positions.length ? det.positions
+    : WW_POS.filter((pos) => { for (const pid of det.rostered) if (cposAll(S.players[pid] || S.extra[pid]).includes(pos)) return true; return false; });
+  const games = new Map();
+  for (const { week, data } of WW.weeks) {
+    for (const [pid, st] of Object.entries(data)) {
+      if (det.rostered.has(pid)) continue;
+      const p = S.players[pid];
+      if (!p || !p.t || p.t === "FA" || !cposAll(p).some((g) => positions.includes(g))) continue;
+      const arr = games.get(pid) || [];
+      if (arr.length < X) { arr.push({ week, pts: det.score(st, p) }); games.set(pid, arr); }
+    }
+  }
+  const byPos = Object.fromEntries(positions.map((p) => [p, []]));
+  for (const [pid, arr] of games) {
+    const row = { pid, games: arr, avg: arr.reduce((a, g) => a + g.pts, 0) / arr.length };
+    for (const g of cposAll(S.players[pid])) if (byPos[g]) byPos[g].push(row);
+  }
+  for (const pos of positions) byPos[pos] = byPos[pos].sort((a, b) => b.avg - a.avg).slice(0, N);
+  if (compare) {
+    // My own players at each position, scored the same way, slotted in by average (they don't count toward N).
+    for (const m of L.mine) {
+      const groups = cposAll(S.players[m.pid] || S.extra[m.pid]).filter((g) => positions.includes(g));
+      if (!groups.length) continue;
+      const arr = [];
+      for (const { week, data } of WW.weeks) { const st = data[m.pid]; if (st && arr.length < X) arr.push({ week, pts: det.score(st, S.players[m.pid]) }); }
+      const row = { pid: m.pid, games: arr, avg: arr.length ? arr.reduce((a, x) => a + x.pts, 0) / arr.length : null, mine: m };
+      for (const g of groups) if (!byPos[g].some((r) => r.pid === m.pid)) byPos[g].push(row);
+    }
+    for (const pos of positions) byPos[pos].sort((a, b) => (b.avg ?? -Infinity) - (a.avg ?? -Infinity));
+  }
+  return { positions, byPos };
+}
+
+function leagueBlock(L, det, err, N, X, compare) {
+  const card = h("div", { class: "card ww-league" }, h("div", { class: "ww-head" }, srcTag(L), h("h2", {}, L.name)));
+  if (err) { card.append(h("div", { class: "status err" }, err)); return card; }
+  card.append(h("div", { class: "p-sub" }, det.note + (L.platform === "sleeper" ? " Waiver status is based on recent drops." : "")));
+  const { positions, byPos } = rankLeague(det, N, X, L, compare);
+  for (const pos of positions) {
+    card.append(h("div", { class: "ww-pos" }, pos));
+    if (!byPos[pos].length) { card.append(h("div", { class: "p-sub" }, "No available players with games played.")); continue; }
+    card.append(h("div", { class: "tbl-wrap" }, h("table", {},
+      h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", {}, "Player"), h("th", { class: "num" }, `Avg (${X})`), h("th", {}, "Recent games, newest first"))),
+      h("tbody", {}, (() => { let rank = 0; return byPos[pos].map((r) => {
+        const p = P(r.pid), wv = det.waivers.has(r.pid);
+        const tags = r.mine
+          ? [h("span", { class: "pill you" }, "Your team"), rolePill(r.mine)]
+          : [h("span", { class: "pill " + (wv ? "wv" : "fa") }, wv ? "Waivers" : "Free agent")];
+        const games = !r.games.length ? "No games played yet"
+          : r.games.map((g) => g.pts.toFixed(1)).join(" · ") + (r.games.length < X ? `  (${r.games.length} game${r.games.length === 1 ? "" : "s"})` : "");
+        return h("tr", { class: r.mine ? "mine" : null },
+          h("td", { class: "rank num" }, r.mine ? "" : ++rank),
+          h("td", { class: "who" }, h("div", {}, nameBtn(r.pid), " ", h("span", { class: "p-sub" }, [p.t, cposAll(S.players[r.pid] || S.extra[r.pid]).length > 1 ? cposAll(S.players[r.pid] || S.extra[r.pid]).join("/") : ""].filter(Boolean).join(" · "))),
+            h("div", { class: "tags" }, tags, statusPill(p))),
+          h("td", { class: "num avg" }, r.avg == null ? "—" : r.avg.toFixed(1)),
+          h("td", { class: "games" }, games));
+      }); })()))));
+  }
+  return card;
+}
+
+function fillLeagueSelect() {
+  const sel = $("wwLeague"), want = sel.value || store.get("rr.wwLeague") || "";
+  sel.replaceChildren(h("option", { value: "*" }, "All my leagues"), ...(S ? S.leagues : []).map((L) => h("option", { value: L.id }, `${L.name} (${PLATFORM[L.platform]})`)));
+  sel.value = [...sel.options].some((o) => o.value === want) ? want : (S && S.leagues[0] ? S.leagues[0].id : "*");
+}
+
+async function renderWaivers() {
+  const out = $("wwOut"), st = (m, e) => { $("wwStatus").textContent = m; $("wwStatus").classList.toggle("err", !!e); };
+  if (!S || !S.leagues.length) { out.replaceChildren(); st("Load your teams first."); return; }
+  if (!WW || WW.key !== S.loadedAt) WW = { key: S.loadedAt, weeks: null, details: new Map() };
+  const N = clamp($("wwN").value, 1, 25, 5), X = clamp($("wwX").value, 1, 17, 3);
+  store.set("rr.wwN", N); store.set("rr.wwX", X); store.set("rr.wwMine", $("wwMine").checked ? "1" : "0"); store.set("rr.wwLeague", $("wwLeague").value);
+  const sel = $("wwLeague").value;
+  const leagues = sel === "*" ? S.leagues : S.leagues.filter((L) => L.id === sel);
+  const run = ++wwRun;
+  try {
+    if (!WW.weeks) st("Downloading this season's weekly stats. The first time takes a little while…");
+    const weeks = await ensureWeeks();
+    if (run !== wwRun) return;
+    if (!weeks.length) { out.replaceChildren(); st("Stats appear once the regular season starts."); return; }
+    st("Checking who's available in each league…");
+    const res = await Promise.all(leagues.map((L) => leagueDetail(L).then((d) => ({ L, d }), (e) => ({ L, err: e.message }))));
+    if (run !== wwRun) return;
+    const compare = $("wwMine").checked;
+    out.replaceChildren(...res.map((x) => leagueBlock(x.L, x.d, x.err, N, X, compare)));
+    st(`Ranked by average points over each player's last ${X} game${X === 1 ? "" : "s"} played (bye weeks and missed games are skipped). Stats from ${S.season} weeks 1–${weeks[0].week}.`);
+  } catch (e) {
+    if (run === wwRun) st("Couldn't download weekly stats from Sleeper. Try again in a minute.", true);
+  }
+}
+
+function renderAll() { renderAccounts(); renderMeta(); renderAlert(); renderSearch(); renderInjuries(); renderExposure(); fillLeagueSelect(); if (!$("panel-waivers").hidden) renderWaivers(); }
+
+function selectTab(name) {
+  for (const t of document.querySelectorAll(".tab")) t.setAttribute("aria-selected", String(t.dataset.tab === name));
+  for (const n of ["lookup", "injuries", "exposure", "waivers"]) $("panel-" + n).hidden = n !== name;
+  store.set("rr.tab", name);
+  if (name === "waivers") renderWaivers();
+}
+
+async function run(forcePlayers) {
+  const username = $("username").value.trim();
+  $("loadBtn").disabled = $("refreshBtn").disabled = true;
+  try {
+    S = await load(username, forcePlayers);
+    store.set("rr.username", username);
+    $("refreshBtn").hidden = false;
+    renderAll();
+    if (!S.leagues.length) setStatus(username ? "No teams found. Check your Sleeper username, or connect another app above." : "Enter your Sleeper username, or connect another app above.", true);
+  } catch (e) {
+    setStatus(e && e.message && !/Failed to fetch|NetworkError|Load failed/i.test(e.message)
+      ? e.message : "Couldn't reach Sleeper. Check your internet connection and try again.", true);
+  } finally {
+    $("loadBtn").disabled = $("refreshBtn").disabled = false;
+  }
+}
+
+$("login").addEventListener("submit", (e) => { e.preventDefault(); run(false); });
+$("refreshBtn").addEventListener("click", () => run(true));
+$("search").addEventListener("input", renderSearch);
+$("expFilter").addEventListener("input", renderExposure);
+for (const t of document.querySelectorAll(".tab")) t.addEventListener("click", () => selectTab(t.dataset.tab));
+setInterval(() => S && renderMeta(), 60000);
+
+for (const id of ["wwN", "wwX"]) { const v = store.get("rr." + id); if (v) $(id).value = v; $(id).addEventListener("input", renderWaivers); }
+$("wwLeague").addEventListener("change", renderWaivers);
+$("wwMine").checked = store.get("rr.wwMine") === "1";
+$("wwMine").addEventListener("change", renderWaivers);
+selectTab(["lookup", "injuries", "exposure", "waivers"].includes(store.get("rr.tab")) ? store.get("rr.tab") : "lookup");
+const saved = store.get("rr.username");
+if (saved) $("username").value = saved;
+run(false);
+</script>
+</body>
+</html>
