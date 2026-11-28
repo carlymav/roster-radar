@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Roster Radar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: one narrow column (phone-first), sticky top bar, alert band, three tabs. */
+:root {
+  --bg: #eef2ef; --surface: #ffffff; --ink: #16201a; --muted: #5a6a61; --line: #d6ddd8;
+  --accent: #1d7a4c; --accent-ink: #ffffff; --accent-soft: #dcefe4;
+  --danger: #b8392a; --danger-soft: #f8e1dd; --warn: #9a6512; --warn-soft: #f7ecd6;
+  --chip: #e6ebe7;
+  --display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1411; --surface: #162019; --ink: #e4ebe6; --muted: #92a299; --line: #283430;
+    --accent: #47c084; --accent-ink: #08130d; --accent-soft: #19382a;
+    --danger: #ff7e6b; --danger-soft: #3d1e19; --warn: #e9b450; --warn-soft: #3a2d14;
+    --chip: #222d27; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.panel > input[type=search] { flex: none; width: 100%; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink); font: 15px/1.45 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 40px);
+}
+.wrap { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+header { padding-top: calc(env(safe-area-inset-top, 0px) + 18px); display: flex; flex-direction: column; gap: 12px; }
+.brand { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font: 700 30px/1 var(--display); letter-spacing: .01em; margin: 0; text-transform: uppercase; }
+h1 span { color: var(--accent); }
+h2 { font: 600 20px/1.1 var(--display); text-transform: uppercase; letter-spacing: .03em; margin: 0; text-wrap: balance; }
+.meta { color: var(--muted); font-size: 13px; }
+form.login { display: flex; gap: 8px; flex-wrap: wrap; }
+input[type=text], input[type=search] {
+  flex: 1 1 200px; min-width: 0; font: inherit; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+}
+input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button {
+  font: 600 15px/1 var(--display); letter-spacing: .06em; text-transform: uppercase;
+  border: 0; border-radius: 8px; padding: 11px 16px; cursor: pointer;
+  background: var(--accent); color: var(--accent-ink);
+}
+button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+button:disabled { opacity: .55; cursor: progress; }
+.status { font-size: 13px; color: var(--muted); min-height: 1.2em; }
+.status.err { color: var(--danger); }
+
+/* Alert band */
+.alert { background: var(--danger-soft); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.alert.clear { background: var(--accent-soft); }
+.alert-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.alert-num { font: 700 34px/1 var(--display); color: var(--danger); font-variant-numeric: tabular-nums; }
+.alert.clear .alert-num { color: var(--accent); }
+.alert-list { display: flex; flex-direction: column; gap: 6px; }
+.alert-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 14px; }
+
+/* Tabs */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tab {
+  background: none; color: var(--muted); border-radius: 0; padding: 10px 12px;
+  border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap;
+}
+.tab[aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); }
+section.panel { display: flex; flex-direction: column; gap: 12px; }
+
+/* Player cards */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.p-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.p-name { font: 600 21px/1.1 var(--display); background: none; color: var(--ink); padding: 0; text-transform: none; letter-spacing: .01em; text-align: left; }
+button.p-name:hover { color: var(--accent); }
+.p-sub { color: var(--muted); font-size: 13px; }
+.summary { font-size: 14px; }
+.summary b { font-variant-numeric: tabular-nums; }
+.rows { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.row:last-child { border-bottom: 0; }
+.row .lg { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.row a { color: var(--accent); font-size: 13px; text-decoration: none; font-weight: 500; }
+.row a:hover { text-decoration: underline; }
+
+.pill { font: 600 12px/1 var(--display); letter-spacing: .07em; text-transform: uppercase; padding: 5px 8px 4px; border-radius: 999px; background: var(--chip); color: var(--ink); white-space: nowrap; }
+.pill.start { background: var(--accent); color: var(--accent-ink); }
+.pill.bench { background: var(--chip); color: var(--muted); }
+.pill.ir, .pill.taxi { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+.pill.vs { background: transparent; border: 1px dashed var(--muted); color: var(--muted); }
+.pill.sev-high { background: var(--danger); color: var(--surface); }
+.pill.sev-mid { background: var(--warn-soft); color: var(--warn); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 13px; padding: 3px 9px; border-radius: 6px; background: var(--chip); }
+.chip.start { background: var(--danger-soft); color: var(--danger); font-weight: 600; }
+
+/* Exposure table */
+.tbl-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font: 600 13px/1 var(--display); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr:last-child td { border-bottom: 0; }
+td button.p-name { font-size: 17px; }
+
+.results { display: flex; flex-direction: column; gap: 4px; }
+.result { display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; width: 100%;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); text-transform: none; letter-spacing: 0; font: 500 15px/1.3 var(--body); padding: 10px 12px; }
+.result:hover { border-color: var(--accent); }
+.result small { color: var(--muted); font-weight: 400; }
+.empty { color: var(--muted); padding: 18px 4px; }
+.sample-note { font-size: 13px; color: var(--warn); background: var(--warn-soft); padding: 8px 12px; border-radius: 8px; }
+@media (prefers-reduced-motion: no-preference) { .card, .alert { animation: rise .18s ease-out; } }
+@keyframes rise { from { transform: translateY(3px); } to { transform: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>Roster <span>Radar</span></h1>
+      <div class="meta" id="meta"></div>
+    </div>
+    <form class="login" id="login">
+      <input type="text" id="username" placeholder="Your Sleeper username" autocomplete="username" autocapitalize="off" spellcheck="false" aria-label="Sleeper username">
+      <button type="submit" id="loadBtn">Load my leagues</button>
+      <button type="button" class="ghost" id="refreshBtn" hidden title="Re-download rosters and injury statuses">Refresh</button>
+    </form>
+    <div class="status" id="status" role="status"></div>
+  </header>
+
+  <div id="alert"></div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-lookup" aria-selected="true" data-tab="lookup">Player lookup</button>
+    <button class="tab" role="tab" id="tab-injuries" aria-selected="false" data-tab="injuries">Injury report</button>
+    <button class="tab" role="tab" id="tab-exposure" aria-selected="false" data-tab="exposure">All my players</button>
+  </nav>
+
+  <section class="panel" id="panel-lookup">
+    <input type="search" id="search" placeholder="Type a player name, e.g. a player you just got a notification about" aria-label="Search players" autocomplete="off">
+    <div class="results" id="results"></div>
+    <div id="detail"></div>
+  </section>
+  <section class="panel" id="panel-injuries" hidden></section>
+  <section class="panel" id="panel-exposure" hidden>
+    <input type="search" id="expFilter" placeholder="Filter by name, position or NFL team" aria-label="Filter players" autocomplete="off">
+    <div id="expTable"></div>
+  </section>
+</div>
+
+<script>
+"use strict";
+const API = "https://api.sleeper.app/v1";
+const PLAYERS_MAX_AGE = 6 * 3600 * 1000; // Sleeper asks apps not to pull the full player list too often
+const SEVERITY = { Out: 3, IR: 3, PUP: 3, Sus: 3, COV: 3, NA: 3, DNR: 3, Doubtful: 2, Questionable: 1 };
+const SLOT_LABEL = { SUPER_FLEX: "SF", FLEX: "FLEX", REC_FLEX: "W/T", WRRB_FLEX: "W/R", IDP_FLEX: "IDP" };
+
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } },
+};
+
+// Small DOM builder: text is always set as text, never as markup.
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+  return el;
+}
+
+async function get(path) {
+  const r = await fetch(API + path);
+  if (!r.ok) throw new Error(`Sleeper returned ${r.status} for ${path}`);
+  return r.json();
+}
+
+let S = null; // loaded state
+
+function setStatus(msg, err) { const s = $("status"); s.textContent = msg; s.classList.toggle("err", !!err); }
+
+async function loadPlayers(force) {
+  if (!force) {
+    try {
+      const c = JSON.parse(store.get("rr.players") || "null");
+      if (c && Date.now() - c.ts < PLAYERS_MAX_AGE) return c;
+    } catch {}
+  }
+  setStatus("Downloading NFL player list and injury statuses (about 5 MB)…");
+  const raw = await get("/players/nfl");
+  const data = {};
+  for (const [id, p] of Object.entries(raw)) {
+    const name = p.full_name || [p.first_name, p.last_name].filter(Boolean).join(" ");
+    if (!name) continue;
+    data[id] = { n: name, p: p.position || "", t: p.team || "FA", s: p.injury_status || "", b: p.injury_body_part || "" };
+  }
+  const c = { ts: Date.now(), data };
+  store.set("rr.players", JSON.stringify(c));
+  return c;
+}
+
+async function load(username, forcePlayers) {
+  setStatus("Looking up your account…");
+  const [user, nfl] = await Promise.all([get("/user/" + encodeURIComponent(username)), get("/state/nfl")]);
+  if (!user || !user.user_id) throw new Error(`No Sleeper account named "${username}". Check the spelling of your username (not your display name).`);
+  const season = nfl.league_season || nfl.season;
+  const week = nfl.week || nfl.display_week || 0;
+  const inSeason = nfl.season_type === "regular" || nfl.season_type === "post";
+
+  setStatus("Loading your leagues…");
+  const leaguesRaw = (await get(`/user/${user.user_id}/leagues/nfl/${season}`)) || [];
+  const playersP = loadPlayers(forcePlayers);
+
+  const leagues = (await Promise.all(leaguesRaw.map(async (L) => {
+    const doMatchups = inSeason && week > 0 && L.status === "in_season";
+    const [rosters, users, matchups] = await Promise.all([
+      get(`/league/${L.league_id}/rosters`),
+      get(`/league/${L.league_id}/users`),
+      doMatchups ? get(`/league/${L.league_id}/matchups/${week}`).catch(() => null) : null,
+    ]);
+    const mine = (rosters || []).find((r) => r.owner_id === user.user_id || (r.co_owners || []).includes(user.user_id));
+    if (!mine) return null;
+    const teamName = (uid) => { const u = (users || []).find((x) => x.user_id === uid); return u ? (u.metadata && u.metadata.team_name) || u.display_name : "Opponent"; };
+    let opp = null;
+    if (Array.isArray(matchups)) {
+      const me = matchups.find((m) => m.roster_id === mine.roster_id);
+      const them = me && me.matchup_id != null && matchups.find((m) => m.matchup_id === me.matchup_id && m.roster_id !== mine.roster_id);
+      if (them) {
+        const oppRoster = rosters.find((r) => r.roster_id === them.roster_id);
+        opp = { name: teamName(oppRoster && oppRoster.owner_id), starters: new Set((them.starters || []).filter((x) => x && x !== "0")) };
+      }
+    }
+    const slots = (L.roster_positions || []).filter((p) => p !== "BN" && p !== "IR" && p !== "TAXI");
+    return {
+      id: L.league_id, name: L.name, bestBall: !!(L.settings && L.settings.best_ball),
+      slots, starters: mine.starters || [], players: mine.players || [],
+      reserve: new Set(mine.reserve || []), taxi: new Set(mine.taxi || []), opp,
+    };
+  }))).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
+
+  const players = await playersP;
+  // Index: player id -> where I have them, and where my opponent starts them
+  const mineIdx = new Map(), vsIdx = new Map();
+  const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
+  for (const L of leagues) {
+    const startIdx = new Map();
+    L.starters.forEach((pid, i) => { if (pid && pid !== "0") startIdx.set(pid, i); });
+    for (const pid of L.players) {
+      let role = "bench", slot = "";
+      if (startIdx.has(pid)) { role = "start"; slot = L.slots[startIdx.get(pid)] || ""; }
+      else if (L.reserve.has(pid)) role = "ir";
+      else if (L.taxi.has(pid)) role = "taxi";
+      push(mineIdx, pid, { league: L, role, slot });
+    }
+    if (L.opp) for (const pid of L.opp.starters) push(vsIdx, pid, { league: L, opp: L.opp.name });
+  }
+  return { user, season, week, inSeason, leagues, players: players.data, playersTs: players.ts, mineIdx, vsIdx, loadedAt: Date.now() };
+}
+
+// ---------- rendering ----------
+const P = (pid) => S.players[pid] || { n: pid, p: "", t: "", s: "", b: "" };
+const sev = (s) => SEVERITY[s] || 0;
+const ago = (ts) => { const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+const leagueUrl = (L) => `https://sleeper.com/leagues/${L.id}/team`;
+
+function statusPill(p) {
+  if (!p.s) return null;
+  return h("span", { class: "pill " + (sev(p.s) >= 2 ? "sev-high" : "sev-mid") }, p.s + (p.b ? " · " + p.b : ""));
+}
+function rolePill(u) {
+  if (u.role === "start") return h("span", { class: "pill start" }, "Starting" + (u.slot ? " · " + (SLOT_LABEL[u.slot] || u.slot) : ""));
+  return h("span", { class: "pill " + u.role }, { bench: "Bench", ir: "IR slot", taxi: "Taxi" }[u.role]);
+}
+function nameBtn(pid) {
+  const p = P(pid);
+  return h("button", { class: "p-name", type: "button", onclick: () => showPlayer(pid, true) }, p.n);
+}
+function sub(p) { return h("span", { class: "p-sub" }, [p.p, p.t].filter(Boolean).join(" · ")); }
+
+function renderMeta() {
+  $("meta").textContent = S ? `${S.leagues.length} leagues · ${S.season}${S.week ? " · Week " + S.week : ""}` : "";
+  if (S) setStatus(`Rosters loaded ${ago(S.loadedAt)} · injury statuses from ${ago(S.playersTs)}`);
+}
+
+function renderAlert() {
+  const box = $("alert"); box.replaceChildren();
+  if (!S) return;
+  const hits = [];
+  for (const [pid, uses] of S.mineIdx) {
+    const p = P(pid);
+    if (sev(p.s) < 2) continue;
+    const starting = uses.filter((u) => u.role === "start" && !u.league.bestBall);
+    if (starting.length) hits.push({ pid, p, starting });
+  }
+  hits.sort((a, b) => sev(b.p.s) - sev(a.p.s) || b.starting.length - a.starting.length);
+  const lineups = hits.reduce((n, x) => n + x.starting.length, 0);
+  if (!hits.length) {
+    box.append(h("div", { class: "alert clear" }, h("div", { class: "alert-head" },
+      h("span", { class: "alert-num" }, "0"), h("h2", {}, "Out or doubtful players in your starting lineups"))));
+    return;
+  }
+  box.append(h("div", { class: "alert" },
+    h("div", { class: "alert-head" }, h("span", { class: "alert-num" }, lineups),
+      h("h2", {}, lineups === 1 ? "Lineup spot held by an Out or Doubtful player" : "Lineup spots held by Out or Doubtful players")),
+    h("div", { class: "alert-list" }, hits.map((x) => h("div", { class: "alert-row" },
+      nameBtn(x.pid), statusPill(x.p),
+      h("span", { class: "p-sub" }, "starting in " + x.starting.map((u) => u.league.name).join(", ")))))));
+}
+
+function playerCard(pid, opts = {}) {
+  const p = P(pid), uses = S.mineIdx.get(pid) || [], vs = S.vsIdx.get(pid) || [];
+  const starts = uses.filter((u) => u.role === "start").length;
+  const card = h("div", { class: "card" },
+    h("div", { class: "p-head" }, opts.big ? h("span", { class: "p-name" }, p.n) : nameBtn(pid), sub(p), statusPill(p)),
+    h("div", { class: "summary" }, uses.length
+      ? [`On `, h("b", {}, uses.length), ` of your ${S.leagues.length} teams · starting in `, h("b", {}, starts)]
+      : "Not on any of your teams."));
+  if (uses.length) {
+    card.append(h("div", { class: "rows" }, uses
+      .sort((a, b) => (a.role === "start" ? 0 : 1) - (b.role === "start" ? 0 : 1) || a.league.name.localeCompare(b.league.name))
+      .map((u) => h("div", { class: "row" }, h("span", { class: "lg" }, u.league.name, u.league.bestBall ? h("span", { class: "p-sub" }, " (best ball)") : null),
+        rolePill(u), h("a", { href: leagueUrl(u.league), target: "_blank", rel: "noopener" }, "Open in Sleeper")))));
+  }
+  if (vs.length) {
+    card.append(h("div", { class: "p-sub" }, "Your opponent this week is starting this player:"),
+      h("div", { class: "rows" }, vs.map((v) => h("div", { class: "row" }, h("span", { class: "lg" }, v.league.name), h("span", { class: "pill vs" }, "vs " + v.opp)))));
+  }
+  return card;
+}
+
+function showPlayer(pid, switchTab) {
+  if (switchTab) selectTab("lookup");
+  $("results").replaceChildren();
+  $("search").value = P(pid).n;
+  $("detail").replaceChildren(playerCard(pid, { big: true }));
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function norm(s) { return s.toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim(); }
+function renderSearch() {
+  const q = norm($("search").value), out = $("results");
+  out.replaceChildren(); $("detail").replaceChildren();
+  if (!S || q.length < 2) return;
+  const scored = [];
+  for (const [pid, p] of Object.entries(S.players)) {
+    const n = norm(p.n);
+    const i = n.indexOf(q);
+    if (i < 0 && !n.split(" ").some((w) => w.startsWith(q))) continue;
+    const mine = S.mineIdx.has(pid) ? 0 : 1;
+    const active = p.t && p.t !== "FA" ? 0 : 1;
+    scored.push([mine, active, i === 0 ? 0 : 1, n.length, pid]);
+  }
+  scored.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]);
+  const top = scored.slice(0, 8).map((x) => x[4]);
+  if (top.length === 1 || (top.length && norm(P(top[0]).n) === q)) { $("detail").replaceChildren(playerCard(top[0], { big: true })); if (top.length === 1) return; }
+  if (!top.length) { out.append(h("div", { class: "empty" }, "No NFL player matches that name.")); return; }
+  for (const pid of top) {
+    const p = P(pid), n = (S.mineIdx.get(pid) || []).length;
+    out.append(h("button", { class: "result", type: "button", onclick: () => showPlayer(pid) },
+      h("span", {}, p.n, " ", h("small", {}, [p.p, p.t].filter(Boolean).join(" · "))),
+      h("small", {}, n ? `on ${n} of your teams` : "not rostered")));
+  }
+}
+
+function renderInjuries() {
+  const panel = $("panel-injuries"); panel.replaceChildren();
+  if (!S) return;
+  const list = [...S.mineIdx.keys()].filter((pid) => P(pid).s)
+    .map((pid) => ({ pid, p: P(pid), starts: S.mineIdx.get(pid).filter((u) => u.role === "start").length }))
+    .sort((a, b) => sev(b.p.s) - sev(a.p.s) || b.starts - a.starts || a.p.n.localeCompare(b.p.n));
+  if (!list.length) { panel.append(h("div", { class: "empty" }, "None of your rostered players carry an injury designation right now.")); return; }
+  for (const x of list) {
+    const uses = S.mineIdx.get(x.pid);
+    panel.append(h("div", { class: "card" },
+      h("div", { class: "p-head" }, nameBtn(x.pid), sub(x.p), statusPill(x.p)),
+      h("div", { class: "chips" }, uses.map((u) => h("span", { class: "chip" + (u.role === "start" && sev(x.p.s) >= 1 ? " start" : "") },
+        u.league.name + (u.role === "start" ? " · starting" : u.role === "ir" ? " · IR slot" : ""))))));
+  }
+}
+
+function renderExposure() {
+  const box = $("expTable"); box.replaceChildren();
+  if (!S) return;
+  const f = norm($("expFilter").value);
+  const rows = [...S.mineIdx.entries()].map(([pid, uses]) => ({ pid, p: P(pid), n: uses.length, s: uses.filter((u) => u.role === "start").length }))
+    .filter((r) => !f || norm(`${r.p.n} ${r.p.p} ${r.p.t}`).includes(f))
+    .sort((a, b) => b.n - a.n || b.s - a.s || a.p.n.localeCompare(b.p.n));
+  if (!rows.length) { box.append(h("div", { class: "empty" }, "No players match that filter.")); return; }
+  box.append(h("div", { class: "tbl-wrap" }, h("table", {},
+    h("thead", {}, h("tr", {}, h("th", {}, "Player"), h("th", {}, "Pos"), h("th", {}, "Team"), h("th", {}, "Status"), h("th", { class: "num" }, "Teams"), h("th", { class: "num" }, "Starting"))),
+    h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, nameBtn(r.pid)), h("td", {}, r.p.p), h("td", {}, r.p.t), h("td", {}, statusPill(r.p) || "—"),
+      h("td", { class: "num" }, r.n), h("td", { class: "num" }, r.s)))))));
+}
+
+function renderAll() { renderMeta(); renderAlert(); renderSearch(); renderInjuries(); renderExposure(); }
+
+function selectTab(name) {
+  for (const t of document.querySelectorAll(".tab")) t.setAttribute("aria-selected", String(t.dataset.tab === name));
+  for (const n of ["lookup", "injuries", "exposure"]) $("panel-" + n).hidden = n !== name;
+}
+
+// ---------- wiring ----------
+async function run(forcePlayers) {
+  const username = $("username").value.trim();
+  if (!username) { setStatus("Enter your Sleeper username first.", true); return; }
+  $("loadBtn").disabled = $("refreshBtn").disabled = true;
+  try {
+    S = await load(username, forcePlayers);
+    store.set("rr.username", username);
+    $("refreshBtn").hidden = false;
+    if (!S.leagues.length) setStatus(`No ${S.season} NFL leagues found for ${username}.`, true);
+    renderAll();
+    if (!S.leagues.length) setStatus(`No ${S.season} NFL leagues found for ${username}.`, true);
+  } catch (e) {
+    setStatus(e && e.message && !/Failed to fetch|NetworkError|Load failed/i.test(e.message)
+      ? e.message : "Couldn't reach Sleeper. Check your internet connection and try again.", true);
+  } finally {
+    $("loadBtn").disabled = $("refreshBtn").disabled = false;
+  }
+}
+
+$("login").addEventListener("submit", (e) => { e.preventDefault(); run(false); });
+$("refreshBtn").addEventListener("click", () => run(true));
+$("search").addEventListener("input", renderSearch);
+$("expFilter").addEventListener("input", renderExposure);
+for (const t of document.querySelectorAll(".tab")) t.addEventListener("click", () => selectTab(t.dataset.tab));
+setInterval(() => S && renderMeta(), 60000);
+
+const saved = store.get("rr.username");
+if (saved) { $("username").value = saved; run(false); }
+else setStatus("Enter your Sleeper username to see every team you have each player on. Nothing is sent anywhere except Sleeper's public API.");
+</script>
+</body>
+</html>
