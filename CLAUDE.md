@@ -1,0 +1,10 @@
+# Roster Radar: notes for Claude
+
+- The owner isn't a programmer. Explain changes in plain language, and give step-by-step instructions for anything they have to do themselves.
+- **Never edit `index.html` or `cloud/worker.js` by hand.** They're generated. Edit `cloud/app.html` / `cloud/worker.src.js`, then run `node cloud/build.mjs`.
+- `index.html` is the live GitHub Pages site (Sleeper only, `SERVER_ENABLED = false`). Pushing to `main` publishes it.
+- `cloud/worker.js` is pasted into Cloudflare by the owner by hand, so tell them when it has changed.
+- Tests: `node cloud/test/e2e.mjs`, `e2e-waivers.mjs`, `e2e-idp.mjs`, `e2e-pages.mjs` (Playwright, with fake APIs). Run all of them after a change. In `e2e.mjs`, one 401 console error is expected (the wrong-passcode check).
+- Sleeper data: public API at api.sleeper.app. Weekly stats come from the undocumented `/v1/stats/nfl/regular/{season}/{week}`. Sleeper asks apps to fetch `/v1/players/nfl` at most about once a day, so the page caches it for 6 hours.
+- If a change alters what's saved in the browser (the player list or weekly stats), bump the cache key (`PLAYERS_KEY` or the `stats2:` prefix).
+- The home-screen icon is `apple-touch-icon.png` (180×180), drawn from `cloud/icon/icon.html` with `cloud/icon/render.js`.

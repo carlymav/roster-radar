@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:transparent}
+#icon{position:relative;width:1024px;height:1024px;overflow:hidden;
+  background:radial-gradient(circle at 50% 42%, #1f8a52 0%, #126238 45%, #0a3320 100%);}
+.disc{position:absolute;left:92px;top:92px;width:840px;height:840px;border-radius:50%;
+  background:radial-gradient(circle, #0f4a2c 0%, #0b3a22 70%, #082c1a 100%);
+  box-shadow:inset 0 0 0 14px rgba(150,240,185,.55), 0 18px 60px rgba(0,0,0,.35);}
+.ring{position:absolute;border-radius:50%;border:8px solid rgba(150,240,185,.28);box-sizing:border-box}
+.r1{left:225px;top:225px;width:574px;height:574px}
+.r2{left:358px;top:358px;width:308px;height:308px}
+.cross{position:absolute;background:rgba(150,240,185,.22)}
+.h{left:106px;top:508px;width:812px;height:8px}.v{left:508px;top:106px;width:8px;height:812px}
+.sweep{position:absolute;left:92px;top:92px;width:840px;height:840px;border-radius:50%;
+  background:conic-gradient(from -45deg, rgba(120,255,175,.0) 0deg, rgba(120,255,175,.0) 250deg, rgba(120,255,175,.18) 300deg, rgba(140,255,190,.62) 359deg, rgba(140,255,190,0) 360deg);}
+.edge{position:absolute;left:508px;top:508px;width:420px;height:10px;transform-origin:0 50%;transform:rotate(-45deg) translateY(-5px);
+  background:linear-gradient(90deg, rgba(200,255,220,.95), rgba(200,255,220,.35));border-radius:6px;box-shadow:0 0 24px rgba(160,255,200,.8)}
+.hub{position:absolute;left:484px;top:484px;width:56px;height:56px;border-radius:50%;background:#c8ffdc;box-shadow:0 0 30px rgba(160,255,200,.9)}
+.ball{position:absolute;left:560px;top:250px;width:250px;height:250px;filter:drop-shadow(0 0 28px rgba(190,255,215,.75)) drop-shadow(0 8px 10px rgba(0,0,0,.35))}
+.alert{position:absolute;left:300px;top:640px;width:62px;height:62px;border-radius:50%;background:#ff5a45;box-shadow:0 0 0 14px rgba(255,90,69,.25), 0 0 36px rgba(255,90,69,.85)}
+</style></head><body>
+<div id="icon">
+  <div class="disc"></div><div class="ring r1"></div><div class="ring r2"></div>
+  <div class="cross h"></div><div class="cross v"></div>
+  <div class="sweep"></div><div class="edge"></div><div class="hub"></div>
+  <svg class="ball" viewBox="0 0 100 100"><g transform="rotate(-38 50 50)">
+    <path d="M50 18 C78 18 96 34 98 50 C96 66 78 82 50 82 C22 82 4 66 2 50 C4 34 22 18 50 18Z" fill="#f6f1e4"/>
+    <path d="M14 34 Q20 50 14 66 M86 34 Q80 50 86 66" stroke="#0e5130" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M32 50 H68" stroke="#0e5130" stroke-width="5" stroke-linecap="round"/>
+    <path d="M38 43 V57 M46 43 V57 M54 43 V57 M62 43 V57" stroke="#0e5130" stroke-width="4.5" stroke-linecap="round"/>
+  </g></svg>
+  <div class="alert"></div>
+</div></body></html>
