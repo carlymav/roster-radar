@@ -12,6 +12,7 @@ function sleeper(url) {
   const p = new URL(url).pathname.replace("/v1", ""); let m;
   if (p === "/state/nfl") return { season: "2026", week: 13, season_type: "regular" };
   if (p === "/players/nfl") return players;
+  if (p === "/projections/nfl/regular/2026/13") return { "4046": { pts_half_ppr: 20, pts_std: 20 }, "6794": {}, "8000": { pts_half_ppr: 12, pts_std: 10, rec: 4 }, "7564": { pts_half_ppr: 9 } };
   if ((m = p.match(/^\/user\/([^/]+)$/))) return m[1] === "carlymav" ? { user_id: "U1" } : null;
   if (p.startsWith("/user/U1/leagues")) return [{ league_id: "L1", name: "Work League", status: "in_season", settings: {}, roster_positions: ["QB", "RB", "WR", "TE", "BN"] }];
   if (p.endsWith("/rosters")) return [{ roster_id: 1, owner_id: "U1", players: ["4046", "6794", "7564"], starters: ["4046", "6794", "7564", "0"] }];
@@ -48,6 +49,7 @@ await pg.waitForFunction(() => document.querySelector("#accounts").textContent.i
 await pg.fill("#username", "carlymav"); await pg.click("#loadBtn");
 await pg.waitForFunction(() => document.querySelector("#accounts").textContent.includes("Sleeper1"));
 console.log("4 accounts:", T(await pg.textContent("#accounts")), "|", await pg.textContent("#meta"));
+console.log("5b advice:", T(await pg.textContent("#advice")));
 console.log("5 alert:", T(await pg.textContent("#alert")));
 for (const q of ["rex", "pat passer", "tom", "quinn", "chiefs"]) {
   await pg.fill("#search", q);

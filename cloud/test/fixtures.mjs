@@ -12,7 +12,7 @@ export const yahoo = {
     { teams: { "0": { team: [[{ team_key: "461.l.111.t.4" }, { team_id: "4" }, { name: "Carly's Crushers" }, [], { url: "https://football.fantasysports.yahoo.com/f1/111/4" }]] },
                "1": { team: [[{ team_key: "461.l.222.t.2" }, { team_id: "2" }, { name: "Mav Attack" }, { url: "https://football.fantasysports.yahoo.com/f1/222/2" }]] }, count: 2 } }] }, count: 1 } }] }, count: 1 } } },
   roster: {
-    "461.l.111.t.4": [yPlayer(30123, "Pat Passer", "QB", "KC", "QB"), yPlayer(31000, "Rex Runner", "RB", "MIN", "W/R/T", "O", "Ankle"), yPlayer(32000, "Quinn Unmatched", "WR", "NYJ", "BN", "Q", "Knee")],
+    "461.l.111.t.4": [yPlayer(30123, "Pat Passer", "QB", "KC", "QB"), yPlayer(31000, "Rex Runner", "RB", "MIN", "W/R/T", "O", "Ankle"), yPlayer(32000, "Quinn Unmatched", "WR", "NYJ", "BN", "Q", "Knee"), yPlayer(33000, "Tom Tightend", "TE", "DET", "BN")],
     "461.l.222.t.2": [yPlayer(31000, "Rex Runner", "RB", "MIN", "IR", "O", "Ankle"), yPlayer(100012, "Kansas City", "DEF", "KC", "DEF")],
   },
 };

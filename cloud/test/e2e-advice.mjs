@@ -1,0 +1,47 @@
+// Start/sit suggestions from projections (Sleeper-only build), plus the tab bar fitting on small phones.
+import { createRequire } from "node:module"; const { chromium } = createRequire(import.meta.url)("playwright");
+const SHOTS = process.argv[2];
+const P = (name, position, team, extra = {}) => ({ full_name: name, position, team, status: "Active", ...extra });
+const players = {
+  q1: P("Starting Qb", "QB", "KC"), q2: P("Bench Qb", "QB", "BUF"), w1: P("Starting Wr", "WR", "MIA"), w3: P("Superflex Wr", "WR", "SEA"),
+  r1: P("Locked Rb", "RB", "LCK"), r2: P("Bench Rb", "RB", "DET"), t1: P("Flex Te", "TE", "CHI"), w4: P("Ir Wr", "WR", "GB"),
+  l1: P("Starting Lb", "LB", "PHI", { fantasy_positions: ["LB"] }), l2: P("Taxi Lb", "LB", "DAL", { fantasy_positions: ["LB"] }), d1: P("Flex Dl", "DE", "NYG", { fantasy_positions: ["DL"] }),
+  x1: P("Locked Bench Wr", "WR", "LCK"), z1: P("Tiny Edge Wr", "WR", "TB"), z2: P("Tiny Edge Starter", "WR", "NO"),
+};
+const proj = {
+  q1: { pass_yd: 450 }, q2: { pass_yd: 550 }, w1: { rec_yd: 90 }, w3: { rec_yd: 50 }, r1: { rush_yd: 30 }, r2: { rush_yd: 150 }, t1: { rec_yd: 40 },
+  w4: { rec_yd: 160 }, l1: { idp_tkl_solo: 5 }, l2: { idp_tkl_solo: 12 }, d1: { idp_tkl_solo: 7 }, x1: { rec_yd: 300 }, z1: { rec_yd: 105 }, z2: { rec_yd: 100 },
+};
+const scoring = { pass_yd: 0.04, rec_yd: 0.1, rush_yd: 0.1, idp_tkl_solo: 1 };
+function sleeper(url) {
+  const u = new URL(url), p = u.pathname.replace("/v1", "");
+  if (u.pathname.startsWith("/schedule/")) return [{ week: 13, home: "LCK", away: "OPP", status: "in_game" }, ...["KC BUF", "MIA SEA", "DET CHI", "GB PHI", "DAL NYG", "TB NO"].map((x) => ({ week: 13, home: x.split(" ")[0], away: x.split(" ")[1], status: "pre_game" }))];
+  if (p === "/state/nfl") return { season: "2026", week: 13, season_type: "regular" };
+  if (p === "/players/nfl") return players;
+  if (p === "/projections/nfl/regular/2026/13") return proj;
+  if (p === "/user/me") return { user_id: "U1" };
+  if (p.startsWith("/user/U1/leagues")) return [
+    { league_id: "A", name: "Big League", status: "in_season", settings: {}, scoring_settings: scoring, roster_positions: ["QB", "RB", "WR", "FLEX", "SUPER_FLEX", "LB", "IDP_FLEX", "BN", "BN", "BN", "IR", "TAXI"] },
+    { league_id: "B", name: "Best Ball League", status: "in_season", settings: { best_ball: 1 }, scoring_settings: scoring, roster_positions: ["QB", "BN"] },
+    { league_id: "C", name: "Already Optimal", status: "in_season", settings: {}, scoring_settings: scoring, roster_positions: ["WR", "BN"] }];
+  if (p === "/league/A/rosters") return [{ roster_id: 1, owner_id: "U1", players: ["q1", "q2", "w1", "w3", "r1", "r2", "t1", "w4", "l1", "l2", "d1", "x1"], starters: ["q1", "r1", "w1", "t1", "w3", "l1", "d1"], reserve: ["w4"], taxi: ["l2"] }];
+  if (p === "/league/B/rosters") return [{ roster_id: 1, owner_id: "U1", players: ["q1", "q2"], starters: ["q1"] }];
+  if (p === "/league/C/rosters") return [{ roster_id: 1, owner_id: "U1", players: ["z1", "z2"], starters: ["z2"] }];
+  return [];
+}
+const b = await chromium.launch(); const pg = await b.newPage({ viewport: { width: 375, height: 1000 } });
+const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+await pg.route("https://api.sleeper.app/**", (r) => r.fulfill({ json: sleeper(r.request().url()) }));
+await pg.route("https://fonts.**", (r) => r.abort());
+await pg.goto(new URL("../../index.html", import.meta.url).href);
+await pg.fill("#username", "me"); await pg.click("#loadBtn");
+await pg.waitForFunction(() => document.querySelector("#accounts").textContent.includes("Sleeper3 teams"));
+const T = (s) => s.replace(/\s+/g, " ").trim();
+console.log("advice:", T(await pg.textContent("#advice")));
+console.log("tabs:", await pg.$$eval(".tab", (ts) => ts.map((t) => t.textContent).join(" | ")), "| tab bar overflows at 375px:", await pg.$eval(".tabs", (e) => e.scrollWidth > e.clientWidth + 1));
+await pg.setViewportSize({ width: 320, height: 1000 });
+console.log("tab bar overflows at 320px:", await pg.$eval(".tabs", (e) => e.scrollWidth > e.clientWidth + 1), "| page overflows:", await pg.evaluate(() => document.documentElement.scrollWidth > innerWidth));
+await pg.setViewportSize({ width: 375, height: 1000 });
+if (SHOTS) await pg.screenshot({ path: SHOTS + "/advice.png", fullPage: true });
+console.log("errors:", errs);
+await b.close();

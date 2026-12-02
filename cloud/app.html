@@ -83,7 +83,8 @@ button:disabled { opacity: .55; cursor: progress; }
 .alert-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 14px; }
 
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
-.tab { background: none; color: var(--muted); border-radius: 0; padding: 10px 12px; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.tab { flex: 1 0 auto; text-align: center; background: none; color: var(--muted); border-radius: 0; padding: 10px 8px; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+@media (max-width: 360px) { .tab { padding: 10px 4px; font-size: 14px; letter-spacing: .03em; } }
 .tab[aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); }
 section.panel { display: flex; flex-direction: column; gap: 12px; }
 
@@ -109,6 +110,18 @@ button.p-name:hover { color: var(--accent); }
 .pill.vs { background: transparent; border: 1px dashed var(--muted); color: var(--muted); }
 .pill.sev-high { background: var(--danger); color: var(--surface); }
 .pill.bye { background: var(--ink); color: var(--surface); }
+.advice { background: var(--accent-soft); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.advice .alert-num { color: var(--accent); }
+.advice-row { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.advice-league { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.advice-league b { font: 600 18px/1.1 var(--display); }
+.advice-player { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.advice-move { display: grid; grid-template-columns: 4em 1fr; align-items: start; gap: 8px; }
+.advice-move .advice-verb { padding-top: 5px; }
+.advice-list { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.advice-verb { font: 600 13px/1 var(--display); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); min-width: 3.6em; }
+.advice a { color: var(--accent); font-weight: 600; }
+.pill.proj { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
 .alert-link { color: var(--danger); font-size: 13px; font-weight: 600; }
 .pill.sev-mid { background: var(--warn-soft); color: var(--warn); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -180,12 +193,13 @@ td.games { color: var(--muted); font-size: 13px; }
   </header>
 
   <div id="alert"></div>
+  <div id="advice"></div>
 
   <nav class="tabs" role="tablist">
-    <button class="tab" role="tab" id="tab-lookup" aria-selected="true" data-tab="lookup">Player lookup</button>
-    <button class="tab" role="tab" id="tab-injuries" aria-selected="false" data-tab="injuries">Injury report</button>
-    <button class="tab" role="tab" id="tab-exposure" aria-selected="false" data-tab="exposure">All my players</button>
-    <button class="tab" role="tab" id="tab-waivers" aria-selected="false" data-tab="waivers">Waiver wire</button>
+    <button class="tab" role="tab" id="tab-lookup" aria-selected="true" data-tab="lookup">Lookup</button>
+    <button class="tab" role="tab" id="tab-injuries" aria-selected="false" data-tab="injuries">Injuries</button>
+    <button class="tab" role="tab" id="tab-exposure" aria-selected="false" data-tab="exposure">My players</button>
+    <button class="tab" role="tab" id="tab-waivers" aria-selected="false" data-tab="waivers">Waivers</button>
   </nav>
 
   <section class="panel" id="panel-lookup">
@@ -310,7 +324,8 @@ async function loadSleeper(username, nfl) {
       return { ref: { sleeper: pid }, role: reserve.has(pid) ? "ir" : taxi.has(pid) ? "taxi" : "bench", slot: "" };
     });
     const empty = slots.map((s, i) => ((mine.starters || [])[i] && mine.starters[i] !== "0" ? null : SLOT_LABEL[s] || s)).filter(Boolean);
-    return { key: L.league_id, name: L.name, url: `https://sleeper.com/leagues/${L.league_id}/team`, bestBall: !!(L.settings && L.settings.best_ball), players, opp, empty,
+    const lineup = slots.map((slot, i) => { const pid = (mine.starters || [])[i]; return { slot, pid: pid && pid !== "0" ? pid : null }; });
+    return { key: L.league_id, name: L.name, url: `https://sleeper.com/leagues/${L.league_id}/team`, bestBall: !!(L.settings && L.settings.best_ball), players, opp, empty, lineup,
       allRostered: (rosters || []).flatMap((r) => r.players || []), positions: slotPositions(L.roster_positions), scoring: L.scoring_settings || {}, clearDays: (L.settings && L.settings.waiver_clear_days) ?? 2 };
   }))).filter(Boolean);
   return { platform: "sleeper", status: "ok", leagues };
@@ -357,18 +372,31 @@ function resolve(ref, info, players, extra) {
   return pid;
 }
 
-// NFL teams with no game this week, from Sleeper's schedule. Empty if the schedule can't be read.
-async function loadByes(nfl) {
-  if (nfl.season_type !== "regular" || !nfl.week) return new Set();
+// From Sleeper's schedule: NFL teams with no game this week (byes), and teams whose game has
+// already started this week (their players are locked in lineups). Empty if it can't be read.
+async function loadSchedule(nfl) {
+  const none = { byes: new Set(), locked: new Set() };
+  if (nfl.season_type !== "regular" || !nfl.week) return none;
   try {
     const r = await fetch(`https://api.sleeper.app/schedule/nfl/regular/${nfl.league_season || nfl.season}`);
     const games = await r.json();
-    if (!Array.isArray(games)) return new Set();
+    if (!Array.isArray(games)) return none;
     const week = games.filter((g) => g.week === nfl.week);
-    if (!week.length) return new Set();
+    if (!week.length) return none;
     const playing = new Set(week.flatMap((g) => [g.home, g.away]));
-    return new Set(games.flatMap((g) => [g.home, g.away]).filter((t) => !playing.has(t)));
-  } catch { return new Set(); }
+    return {
+      byes: new Set(games.flatMap((g) => [g.home, g.away]).filter((t) => !playing.has(t))),
+      locked: new Set(week.filter((g) => g.status && g.status !== "pre_game").flatMap((g) => [g.home, g.away])),
+    };
+  } catch { return none; }
+}
+// Sleeper's projected stats for this week, by Sleeper player id. Null if unavailable.
+async function loadProjections(nfl) {
+  if (nfl.season_type !== "regular" || !nfl.week) return null;
+  try {
+    const raw = await get(`/projections/nfl/regular/${nfl.league_season || nfl.season}/${nfl.week}`);
+    return Array.isArray(raw) ? Object.fromEntries(raw.filter((x) => x && x.player_id).map((x) => [x.player_id, x.stats || {}])) : raw || null;
+  } catch { return null; }
 }
 
 async function load(username, forcePlayers) {
@@ -376,8 +404,8 @@ async function load(username, forcePlayers) {
   const nflP = get("/state/nfl");
   const playersP = loadPlayers(forcePlayers);
   const sleeperP = nflP.then((nfl) => loadSleeper(username, nfl)).catch((e) => ({ platform: "sleeper", status: "error", message: e.message, leagues: [] }));
-  const byesP = nflP.then(loadByes);
-  const [nfl, players, byes, ...sources] = await Promise.all([nflP, playersP, byesP, sleeperP, loadServer("yahoo"), loadServer("espn")]);
+  const schedP = nflP.then(loadSchedule), projP = nflP.then(loadProjections);
+  const [nfl, players, sched, proj, ...sources] = await Promise.all([nflP, playersP, schedP, projP, sleeperP, loadServer("yahoo"), loadServer("espn")]);
 
   if (!IDX || IDX.ts !== players.ts) { IDX = buildIndex(players.data); IDX.ts = players.ts; }
   const extra = {};
@@ -394,6 +422,8 @@ async function load(username, forcePlayers) {
         if (pl.status) push(extStatus, pid, { s: pl.status, b: pl.note || "" });
       }
       if (L.opp) for (const pid of L.opp.starters) push(vsIdx, pid, { league, opp: L.opp.name });
+      // Current starting lineup, slot by slot. Sleeper reports empty spots; Yahoo and ESPN list only filled ones.
+      league.lineup = L.lineup || league.mine.filter((m) => m.role === "start").map((m) => ({ slot: m.slot, pid: m.pid }));
     }
   }
   leagues.sort((a, b) => a.name.localeCompare(b.name));
@@ -405,7 +435,7 @@ async function load(username, forcePlayers) {
     for (const x of extStatus.get(pid) || []) if (sev(x.s) > sev(best.s)) best = x;
     merged.set(pid, Object.assign({}, base, best));
   }
-  return { nfl, byes, season: nfl.league_season || nfl.season, week: nfl.week || 0, sources, leagues, players: players.data, extra, merged, playersTs: players.ts, mineIdx, vsIdx, loadedAt: Date.now() };
+  return { nfl, byes: sched.byes, locked: sched.locked, proj, season: nfl.league_season || nfl.season, week: nfl.week || 0, sources, leagues, players: players.data, extra, merged, playersTs: players.ts, mineIdx, vsIdx, loadedAt: Date.now() };
 }
 
 // ---------- rendering ----------
@@ -490,6 +520,85 @@ function renderAlert() {
       empties.map((L) => h("div", { class: "alert-row" }, h("span", { class: "p-name" }, L.empty.length === 1 ? "Empty spot" : `${L.empty.length} empty spots`),
         h("span", { class: "pill sev-high" }, L.empty.join(", ")),
         h("span", { class: "p-sub" }, `in ${L.name} (${PLATFORM[L.platform]}) · `), h("a", { href: L.url, target: "_blank", rel: "noopener", class: "alert-link" }, "Open in " + PLATFORM[L.platform]))))));
+}
+
+
+// ---------- start/sit suggestions ----------
+// Which positions can fill each lineup slot, across Sleeper, Yahoo and ESPN slot names.
+const ALL4 = ["QB", "RB", "WR", "TE"], IDP3 = ["DL", "LB", "DB"];
+const SLOT_ELIG = {
+  QB: ["QB"], TQB: ["QB"], RB: ["RB"], WR: ["WR"], TE: ["TE"], K: ["K"], DEF: ["DEF"], "D/ST": ["DEF"], DL: ["DL"], LB: ["LB"], DB: ["DB"],
+  DE: ["DL"], DT: ["DL"], EDR: ["DL"], CB: ["DB"], S: ["DB"],
+  FLEX: ["RB", "WR", "TE"], "W/R/T": ["RB", "WR", "TE"], SUPER_FLEX: ALL4, SF: ALL4, OP: ALL4, "Q/W/R/T": ALL4,
+  REC_FLEX: ["WR", "TE"], "W/T": ["WR", "TE"], "WR/TE": ["WR", "TE"], WRRB_FLEX: ["RB", "WR"], "W/R": ["RB", "WR"], "RB/WR": ["RB", "WR"], "R/T": ["RB", "TE"],
+  IDP_FLEX: IDP3, IDP: IDP3, D: IDP3, DP: IDP3,
+};
+const MIN_GAIN = 2; // only suggest swaps worth at least this many projected points
+function projPoints(L, pid) {
+  const st = S.proj && S.proj[pid];
+  if (!st) return 0;
+  if (L.platform === "sleeper") { L.score = L.score || sleeperScorer(L.src.scoring); return L.score(st); }
+  const g = cpos(S.players[pid] || S.extra[pid]);
+  if (IDP.has(g)) return idpPoints(st);
+  return g === "K" || g === "DEF" ? st.pts_std || 0 : st.pts_half_ppr ?? st.pts_std ?? 0;
+}
+const isLocked = (pid) => { const p = S.players[pid] || S.extra[pid]; return !!(p && p.t && S.locked && S.locked.has(p.t)); };
+const eligFor = (pid) => cposAll(S.players[pid] || S.extra[pid]);
+
+// Build the best lineup from projections and compare it with the current one.
+// Returns null, or { ins, outs, gain } for one league.
+function lineupAdvice(L) {
+  if (L.bestBall || !S.proj || !L.lineup || !L.lineup.length) return null;
+  const proj = new Map(L.mine.map((m) => [m.pid, projPoints(L, m.pid)]));
+  const role = new Map(L.mine.map((m) => [m.pid, m.role]));
+  const slots = L.lineup.map((x) => ({ slot: x.slot, elig: SLOT_ELIG[x.slot] || [], cur: x.pid }));
+  // Keep a slot as is when its player is locked, or when we can't tell who may play there.
+  const best = slots.map((s) => (s.cur && (isLocked(s.cur) || !eligFor(s.cur).some((g) => s.elig.includes(g)))) || !s.elig.length ? s.cur : undefined);
+  const used = new Set(best.filter(Boolean));
+  // Current starters get a 1-point head start so near-ties don't produce pointless swaps.
+  const rank = (m) => proj.get(m.pid) + (m.role === "start" ? 1 : 0);
+  const cands = L.mine.filter((m) => !used.has(m.pid) && !(m.role !== "start" && isLocked(m.pid))).sort((a, b) => rank(b) - rank(a));
+  // Fill the most restrictive slots first (QB before FLEX before superflex).
+  const order = slots.map((_, i) => i).filter((i) => best[i] === undefined).sort((a, b) => slots[a].elig.length - slots[b].elig.length);
+  for (const i of order) {
+    const c = cands.find((c) => !used.has(c.pid) && eligFor(c.pid).some((g) => slots[i].elig.includes(g)));
+    best[i] = c ? c.pid : null;
+    if (c) used.add(c.pid);
+  }
+  const cur = new Set(slots.map((s) => s.cur).filter(Boolean)), opt = new Set(best.filter(Boolean));
+  const total = (set) => [...set].reduce((a, pid) => a + proj.get(pid), 0);
+  const gain = total(opt) - total(cur);
+  if (gain < MIN_GAIN) return null;
+  const ins = [...opt].filter((p) => !cur.has(p)).sort((a, b) => proj.get(b) - proj.get(a)).map((pid) => ({ pid, proj: proj.get(pid), role: role.get(pid) }));
+  const outs = [...cur].filter((p) => !opt.has(p)).sort((a, b) => proj.get(a) - proj.get(b)).map((pid) => ({ pid, proj: proj.get(pid) }));
+  return ins.length ? { ins, outs, gain } : null;
+}
+
+function renderAdvice() {
+  const box = $("advice"); box.replaceChildren();
+  if (!S || !S.proj) return;
+  const items = S.leagues.map((L) => ({ L, a: lineupAdvice(L) })).filter((x) => x.a).sort((x, y) => y.a.gain - x.a.gain);
+  if (!items.length) return;
+  const who = (x) => h("span", { class: "advice-player" }, nameBtn(x.pid), h("span", { class: "pill proj" }, `${x.proj.toFixed(1)} proj`),
+    x.role === "ir" ? h("span", { class: "pill ir" }, "IR slot") : x.role === "taxi" ? h("span", { class: "pill taxi" }, "Taxi") : null);
+  const mixed = S.leagues.some((L) => L.platform !== "sleeper");
+  box.append(h("div", { class: "advice" },
+    h("div", { class: "alert-head" }, h("span", { class: "alert-num" }, items.length),
+      h("h2", {}, items.length === 1 ? "League where a lineup change could help" : "Leagues where a lineup change could help")),
+    h("div", { class: "alert-list" }, items.map(({ L, a }) => {
+      const extra = a.ins.length - a.outs.length;
+      const notes = [a.ins.some((x) => x.role === "ir") ? "move IR players to your bench first" : "", a.ins.some((x) => x.role === "taxi") ? "promote taxi players first" : ""].filter(Boolean);
+      return h("div", { class: "advice-row" },
+        h("div", { class: "advice-league" }, srcTag(L), h("b", {}, L.name), h("span", { class: "p-sub" }, `+${a.gain.toFixed(1)} projected`),
+          h("a", { href: L.url, target: "_blank", rel: "noopener" }, "Open in " + PLATFORM[L.platform])),
+        h("div", { class: "advice-move" }, h("span", { class: "advice-verb" }, "Start"), h("div", { class: "advice-list" }, a.ins.map(who))),
+        a.outs.length ? h("div", { class: "advice-move" }, h("span", { class: "advice-verb" }, "Bench"), h("div", { class: "advice-list" }, a.outs.map(who))) : null,
+        extra > 0 ? h("div", { class: "p-sub" }, `Fills ${extra === 1 ? "an empty spot" : extra + " empty spots"}.`) : null,
+        notes.length ? h("div", { class: "p-sub" }, "To do this, " + notes.join(" and ") + ".") : null);
+    })),
+    h("div", { class: "p-sub" }, `Based on Sleeper's Week ${S.week} projections, scored with your league's settings` +
+      (mixed ? " on Sleeper and with half a point per catch on Yahoo and ESPN" : "") +
+      ". You may need to shuffle players between slots (for example FLEX and RB). Players whose games have started are left alone.")));
 }
 
 function playerCard(pid, opts = {}) {
@@ -808,7 +917,7 @@ async function renderWaivers() {
   }
 }
 
-function renderAll() { renderAccounts(); renderMeta(); renderAlert(); renderSearch(); renderInjuries(); renderExposure(); fillLeagueSelect(); if (!$("panel-waivers").hidden) renderWaivers(); }
+function renderAll() { renderAccounts(); renderMeta(); renderAlert(); renderAdvice(); renderSearch(); renderInjuries(); renderExposure(); fillLeagueSelect(); if (!$("panel-waivers").hidden) renderWaivers(); }
 
 function selectTab(name) {
   for (const t of document.querySelectorAll(".tab")) t.setAttribute("aria-selected", String(t.dataset.tab === name));
