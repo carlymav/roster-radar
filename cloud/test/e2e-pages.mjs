@@ -6,7 +6,7 @@ function sleeper(url) {
   if (p === "/players/nfl") return players;
   if ((m = p.match(/^\/stats\/nfl\/regular\/2026\/(\d+)$/))) return { "100": { gp: 1, pts_std: 5, rec: 3 }, "4046": { gp: 1, pts_std: 20 } };
   if (p.match(/^\/user\/carlymav$/)) return { user_id: "U1" };
-  if (p.startsWith("/user/U1/leagues")) return [{ league_id: "L1", name: "Work League", status: "in_season", settings: {}, roster_positions: ["QB", "WR", "BN"], scoring_settings: { rec: 1 } }];
+  if (p.startsWith("/user/U1/leagues")) return [{ league_id: "L1", name: "Work League", status: "in_season", settings: { type: 0 }, roster_positions: ["QB", "WR", "BN"], scoring_settings: { rec: 1 } }];
   if (p.endsWith("/rosters")) return [{ roster_id: 1, owner_id: "U1", players: ["4046"], starters: ["4046"] }, { roster_id: 2, owner_id: "U2", players: [], starters: [] }];
   return [];
 }
@@ -22,5 +22,6 @@ console.log("accounts:", await pg.textContent("#accounts"), "| alert:", (await p
 await pg.click("#tab-waivers");
 await pg.waitForFunction(() => /Ranked by/.test(document.querySelector("#wwStatus").textContent));
 console.log("waivers:", (await pg.textContent("#wwOut")).replace(/\s+/g, " "));
+console.log("lookup label:", await pg.$eval(".src", (e) => e.textContent));
 console.log("requests to anything but Sleeper:", other, "errors:", errs);
 await b.close();

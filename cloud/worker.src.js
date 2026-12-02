@@ -299,7 +299,10 @@ async function espnRosters(env) {
         };
       });
       const teamName = me.name || [me.location, me.nickname].filter(Boolean).join(" ") || me.abbrev || "";
-      return { key: id, name: (d.settings && d.settings.name) || `ESPN league ${id}`, teamName, url: `https://fantasy.espn.com/football/team?leagueId=${id}&teamId=${me.id}&seasonId=${season}`, players };
+      // ESPN reports how many keepers a league allows; it doesn't separate dynasty from keeper.
+      const keepers = d.settings && d.settings.draftSettings && d.settings.draftSettings.keeperCount;
+      const kind = keepers > 0 ? "Keeper" : keepers === 0 ? "Redraft" : "";
+      return { key: id, name: (d.settings && d.settings.name) || `ESPN league ${id}`, kind, teamName, url: `https://fantasy.espn.com/football/team?leagueId=${id}&teamId=${me.id}&seasonId=${season}`, players };
     } catch (e) {
       errors.push(`league ${id}: ${e.message}`);
       return null;

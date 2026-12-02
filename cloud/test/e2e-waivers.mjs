@@ -25,7 +25,7 @@ function sleeper(url) {
   if (p === "/players/nfl") return players;
   if ((m = p.match(/^\/stats\/nfl\/regular\/2026\/(\d+)$/))) { log.push("stats" + m[1]); return W[m[1]] || {}; }
   if ((m = p.match(/^\/user\/([^/]+)$/))) return m[1] === "carlymav" ? { user_id: "U1" } : null;
-  if (p.startsWith("/user/U1/leagues")) return [{ league_id: "L1", name: "Work League", status: "in_season", settings: { waiver_clear_days: 2 }, roster_positions: ["QB", "RB", "WR", "BN"], scoring_settings: { rec: 1, rec_yd: 0.1, rec_td: 6, rush_yd: 0.1, pass_yd: 0.04, pass_td: 4, def_td: 6 } }];
+  if (p.startsWith("/user/U1/leagues")) return [{ league_id: "L1", name: "Work League", status: "in_season", settings: { waiver_clear_days: 2, type: 2 }, roster_positions: ["QB", "RB", "WR", "BN"], scoring_settings: { rec: 1, rec_yd: 0.1, rec_td: 6, rush_yd: 0.1, pass_yd: 0.04, pass_td: 4, def_td: 6 } }];
   if (p.endsWith("/rosters")) return [{ roster_id: 1, owner_id: "U1", players: ["4046", "6794", "7564"], starters: ["4046", "6794", "7564"] }, { roster_id: 2, owner_id: "U2", players: ["102", "KC"], starters: [] }];
   if (p.match(/\/transactions\/\d+$/)) return p.endsWith("/3") ? [{ status: "complete", type: "free_agent", drops: { "101": 2 }, status_updated: Date.now() - 3600e3 }, { status: "complete", type: "free_agent", drops: { "100": 2 }, status_updated: Date.now() - 5 * 86400e3 }] : [];
   if (p.endsWith("/users") || p.includes("/matchups/")) return [];
@@ -63,5 +63,19 @@ console.log("overflow:", await pg.evaluate(() => document.documentElement.scroll
 console.log("yahoo player pages first load:", log.filter((x) => x.includes("players;status")).map((x) => x.split("players;")[1]).join(" ")); log.length = 0; await pg.reload(); await pg.waitForFunction(() => /Ranked by/.test(document.querySelector("#wwStatus").textContent), null, { timeout: 15000 });
 console.log("stats downloads after reload:", log.filter((x) => x.startsWith("stats")).join(","));
 console.log("yahoo upstream:", log.filter((x) => x.includes("players;status")).length, "player pages");
+// League type labels, and hiding a waiver player in one league only
+await pg.selectOption("#wwLeague", "*"); await pg.waitForTimeout(500);
+console.log("labels:", await pg.$$eval(".ww-league .ww-head", (h) => h.map((x) => x.innerText.replace(/\s+/g, " ")).join(" | ")));
+console.log("dropdown:", await pg.$$eval("#wwLeague option", (o) => o.map((x) => x.textContent).join(" | ")));
+const wr = (league) => pg.$$eval(".ww-league", (els, l) => { const e = els.find((x) => x.querySelector("h2").textContent === l); const sec = e && e.querySelector("details[data-pos=WR]"); return sec ? [...sec.querySelectorAll("tbody tr")].map((r) => r.querySelector(".p-name").textContent).join(", ") : "none"; }, league);
+await pg.fill("#wwN", "1"); await pg.waitForTimeout(300);
+console.log("top WR before -> Work:", await wr("Work League"), "| ESPN:", await wr("ESPN Family"));
+await pg.click(".ww-league:has(h2:text-is('Work League')) details[data-pos=WR] tr:has-text('Will Waiver') .ignore"); await pg.waitForTimeout(300);
+console.log("after hiding Will in Work -> Work:", await wr("Work League"), "| ESPN:", await wr("ESPN Family"));
+console.log("hidden chips:", await pg.$$eval(".ww-hidden", (h) => h.map((x) => x.innerText.replace(/\s+/g, " "))));
+await pg.reload(); await pg.waitForFunction(() => /Ranked by/.test(document.querySelector("#wwStatus").textContent), null, { timeout: 15000 });
+console.log("after reload -> Work:", await wr("Work League"));
+await pg.click(".ww-hidden .unhide"); await pg.waitForTimeout(300);
+console.log("after unhide -> Work:", await wr("Work League"), "| chips left:", await pg.$$eval(".ww-hidden", (h) => h.length));
 console.log("errors:", errs);
 await b.close(); srv.close();

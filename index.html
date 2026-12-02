@@ -124,10 +124,14 @@ button.p-name:hover { color: var(--accent); }
 .advice-verb { font: 600 13px/1 var(--display); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); min-width: 3.6em; }
 .advice a { color: var(--accent); font-weight: 600; }
 .advice.quiet { padding: 10px 16px; }
-.advice .ignore { font: 600 12px/1 var(--display); letter-spacing: .07em; padding: 5px 9px 4px; border-radius: 999px; background: transparent; color: var(--muted); border: 1px solid var(--line); }
-.advice .ignore:hover { color: var(--ink); border-color: var(--muted); }
+.ignore { font: 600 12px/1 var(--display); letter-spacing: .07em; padding: 5px 9px 4px; border-radius: 999px; background: transparent; color: var(--muted); border: 1px solid var(--line); }
+.ignore:hover { color: var(--ink); border-color: var(--muted); }
 button.linkish { background: none; border: 0; padding: 0; font: inherit; text-transform: none; letter-spacing: 0; color: var(--accent); font-weight: 600; text-decoration: underline; cursor: pointer; }
 .advice-move { grid-template-columns: 5em 1fr; }
+td.who .ignore { margin-left: auto; }
+.ww-hidden { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border-top: 1px solid var(--line); padding-top: 12px; }
+button.chip.unhide { border: 0; cursor: pointer; font: 13px/1.3 var(--body); color: var(--ink); text-transform: none; letter-spacing: 0; }
+button.chip.unhide:hover { background: var(--line); }
 .pill.proj { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
 .alert-link { color: var(--danger); font-size: 13px; font-weight: 600; }
 .pill.sev-mid { background: var(--warn-soft); color: var(--warn); }
@@ -332,7 +336,7 @@ async function loadSleeper(username, nfl) {
     });
     const empty = slots.map((s, i) => ((mine.starters || [])[i] && mine.starters[i] !== "0" ? null : SLOT_LABEL[s] || s)).filter(Boolean);
     const lineup = slots.map((slot, i) => { const pid = (mine.starters || [])[i]; return { slot, pid: pid && pid !== "0" ? pid : null }; });
-    return { key: L.league_id, name: L.name, url: `https://sleeper.com/leagues/${L.league_id}/team`, bestBall: !!(L.settings && L.settings.best_ball), players, opp, empty, lineup,
+    return { key: L.league_id, name: L.name, url: `https://sleeper.com/leagues/${L.league_id}/team`, bestBall: !!(L.settings && L.settings.best_ball), kind: { 0: "Redraft", 1: "Keeper", 2: "Dynasty" }[L.settings && L.settings.type] || "", players, opp, empty, lineup,
       allRostered: (rosters || []).flatMap((r) => r.players || []), positions: slotPositions(L.roster_positions), scoring: L.scoring_settings || {}, clearDays: (L.settings && L.settings.waiver_clear_days) ?? 2 };
   }))).filter(Boolean);
   return { platform: "sleeper", status: "ok", leagues };
@@ -420,7 +424,7 @@ async function load(username, forcePlayers) {
   const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
   for (const src of sources) {
     for (const L of src.leagues || []) {
-      const league = { id: src.platform + ":" + L.key, key: L.key, platform: src.platform, name: L.name, url: L.url, bestBall: !!L.bestBall, teamName: L.teamName || "", src: L, mine: [], empty: L.empty || [] };
+      const league = { id: src.platform + ":" + L.key, key: L.key, platform: src.platform, name: L.name, url: L.url, bestBall: !!L.bestBall, kind: L.kind || "", teamName: L.teamName || "", src: L, mine: [], empty: L.empty || [] };
       leagues.push(league);
       for (const pl of L.players || []) {
         const pid = resolve(pl.ref || {}, pl, players.data, extra);
@@ -472,7 +476,9 @@ function rolePill(u) {
   if (u.role === "start") return h("span", { class: "pill start" }, "Starting" + (u.slot ? " · " + u.slot : ""));
   return h("span", { class: "pill " + u.role }, { bench: "Bench", ir: "IR slot", taxi: "Taxi" }[u.role] || "Bench");
 }
-const srcTag = (L) => h("span", { class: "src" }, PLATFORM[L.platform]);
+// "Sleeper · Dynasty"-style label. The type is left off when the app can't tell (e.g. Yahoo).
+const srcTag = (L) => h("span", { class: "src" }, PLATFORM[L.platform] + (L.kind ? " · " + L.kind : ""));
+const appLabel = (L) => PLATFORM[L.platform] + (L.kind ? " " + L.kind.toLowerCase() : "");
 function nameBtn(pid) { return h("button", { class: "p-name", type: "button", onclick: () => showPlayer(pid, true) }, P(pid).n); }
 function sub(p) { return h("span", { class: "p-sub" }, [p.p, p.t].filter(Boolean).join(" · ")); }
 
@@ -517,7 +523,7 @@ function renderAlert() {
       h("span", { class: "alert-num" }, "0"), h("h2", {}, "Lineup spots that need attention"))));
     return;
   }
-  const where = (u) => `${u.league.name} (${PLATFORM[u.league.platform]})`;
+  const where = (u) => `${u.league.name} (${appLabel(u.league)})`;
   box.append(h("div", { class: "alert" },
     h("div", { class: "alert-head" }, h("span", { class: "alert-num" }, spots),
       h("h2", {}, spots === 1 ? "Lineup spot needs attention" : "Lineup spots need attention")),
@@ -526,7 +532,7 @@ function renderAlert() {
         h("span", { class: "p-sub" }, "starting in " + x.starting.map(where).join(", ")))),
       empties.map((L) => h("div", { class: "alert-row" }, h("span", { class: "p-name" }, L.empty.length === 1 ? "Empty spot" : `${L.empty.length} empty spots`),
         h("span", { class: "pill sev-high" }, L.empty.join(", ")),
-        h("span", { class: "p-sub" }, `in ${L.name} (${PLATFORM[L.platform]}) · `), h("a", { href: L.url, target: "_blank", rel: "noopener", class: "alert-link" }, "Open in " + PLATFORM[L.platform]))))));
+        h("span", { class: "p-sub" }, `in ${L.name} (${appLabel(L)}) · `), h("a", { href: L.url, target: "_blank", rel: "noopener", class: "alert-link" }, "Open in " + PLATFORM[L.platform]))))));
 }
 
 
@@ -703,7 +709,7 @@ function renderInjuries() {
     panel.append(h("div", { class: "card" },
       h("div", { class: "p-head" }, nameBtn(x.pid), sub(x.p), statusPills(x.pid)),
       h("div", { class: "chips" }, S.mineIdx.get(x.pid).map((u) => h("span", { class: "chip" + (u.role === "start" ? " start" : "") },
-        `${u.league.name} (${PLATFORM[u.league.platform]})` + (u.role === "start" ? " · starting" : u.role === "ir" ? " · IR slot" : ""))))));
+        `${u.league.name} (${appLabel(u.league)})` + (u.role === "start" ? " · starting" : u.role === "ir" ? " · IR slot" : ""))))));
   }
 }
 
@@ -843,13 +849,14 @@ function leagueDetail(L) {
 }
 
 function rankLeague(det, N, X, L, compare) {
+  const hidden = new Set(wwHidden(L));
   // Positions come from the league's starting lineup slots. If those aren't known, fall back to the positions people roster.
   const positions = det.positions && det.positions.length ? det.positions
     : WW_POS.filter((pos) => { for (const pid of det.rostered) if (cposAll(S.players[pid] || S.extra[pid]).includes(pos)) return true; return false; });
   const games = new Map();
   for (const { week, data } of WW.weeks) {
     for (const [pid, st] of Object.entries(data)) {
-      if (det.rostered.has(pid)) continue;
+      if (det.rostered.has(pid) || hidden.has(pid)) continue;
       const p = S.players[pid];
       if (!p || !p.t || p.t === "FA" || !cposAll(p).some((g) => positions.includes(g))) continue;
       const arr = games.get(pid) || [];
@@ -888,6 +895,18 @@ function setAllOpen(open) {
   for (const pos of all) setPosOpen(pos, open);
 }
 
+// Players you've hidden from a league's waiver list, by league. Kept until you unhide them.
+const HIDE_KEY = "rr.wwHidden";
+function wwHiddenAll() { try { return JSON.parse(store.get(HIDE_KEY) || "{}") || {}; } catch { return {}; } }
+function wwHidden(L) { return wwHiddenAll()[L.id] || []; }
+function setWwHidden(L, pid, on) {
+  const all = wwHiddenAll(), list = (all[L.id] || []).filter((x) => x !== pid);
+  if (on) list.push(pid);
+  if (list.length) all[L.id] = list; else delete all[L.id];
+  store.set(HIDE_KEY, JSON.stringify(all));
+  renderWaivers();
+}
+
 function leagueBlock(L, det, err, N, X, compare) {
   const card = h("div", { class: "card ww-league" }, h("div", { class: "ww-head" }, srcTag(L), h("h2", {}, L.name)));
   if (err) { card.append(h("div", { class: "status err" }, err)); return card; }
@@ -909,22 +928,28 @@ function leagueBlock(L, det, err, N, X, compare) {
         const tags = r.mine
           ? [h("span", { class: "pill you" }, "Your team"), rolePill(r.mine)]
           : [h("span", { class: "pill " + (wv ? "wv" : "fa") }, wv ? "Waivers" : "Free agent")];
+        const ignore = r.mine ? null : h("button", { type: "button", class: "ignore", title: "Hide this player from this league's waiver list", onclick: () => setWwHidden(L, r.pid, true) }, "Ignore");
         const games = !r.games.length ? "No games played yet"
           : r.games.map((g) => g.pts.toFixed(1)).join(" · ") + (r.games.length < X ? `  (${r.games.length} game${r.games.length === 1 ? "" : "s"})` : "");
         return h("tr", { class: r.mine ? "mine" : null },
           h("td", { class: "rank num" }, r.mine ? "" : ++rank),
           h("td", { class: "who" }, h("div", {}, nameBtn(r.pid), " ", h("span", { class: "p-sub" }, [p.t, cposAll(S.players[r.pid] || S.extra[r.pid]).length > 1 ? cposAll(S.players[r.pid] || S.extra[r.pid]).join("/") : ""].filter(Boolean).join(" · "))),
-            h("div", { class: "tags" }, tags, statusPills(r.pid))),
+            h("div", { class: "tags" }, tags, statusPills(r.pid), ignore)),
           h("td", { class: "num avg" }, r.avg == null ? "—" : r.avg.toFixed(1)),
           h("td", { class: "games" }, games));
       }); })()))));
+  }
+  const hiddenList = wwHidden(L);
+  if (hiddenList.length) {
+    card.append(h("div", { class: "ww-hidden" }, h("span", { class: "p-sub" }, "Hidden in this league (tap to show again):"),
+      hiddenList.map((pid) => h("button", { type: "button", class: "chip unhide", title: "Show this player again", onclick: () => setWwHidden(L, pid, false) }, P(pid).n + " ×"))));
   }
   return card;
 }
 
 function fillLeagueSelect() {
   const sel = $("wwLeague"), want = sel.value || store.get("rr.wwLeague") || "";
-  sel.replaceChildren(h("option", { value: "*" }, "All my leagues"), ...(S ? S.leagues : []).map((L) => h("option", { value: L.id }, `${L.name} (${PLATFORM[L.platform]})`)));
+  sel.replaceChildren(h("option", { value: "*" }, "All my leagues"), ...(S ? S.leagues : []).map((L) => h("option", { value: L.id }, `${L.name} (${appLabel(L)})`)));
   sel.value = [...sel.options].some((o) => o.value === want) ? want : (S && S.leagues[0] ? S.leagues[0].id : "*");
 }
 

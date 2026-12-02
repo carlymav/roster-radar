@@ -21,7 +21,7 @@ export function yahooRoster(key) {
   return { fantasy_content: { team: [[{ team_key: key }, { name: "x" }], { roster: { coverage_type: "week", week: "13", "0": { players } } }] } };
 }
 export const espn = {
-  "555": { settings: { name: "ESPN Family", rosterSettings: { lineupSlotCounts: { 0: 1, 4: 2, 10: 1, 14: 1, 20: 5, 21: 1, 16: 0 } } }, teams: [
+  "555": { settings: { name: "ESPN Family", draftSettings: { keeperCount: 2 }, rosterSettings: { lineupSlotCounts: { 0: 1, 4: 2, 10: 1, 14: 1, 20: 5, 21: 1, 16: 0 } } }, teams: [
     { id: 1, name: "Someone Else", owners: ["{11111111-AAAA}"], roster: { entries: [] } },
     { id: 3, location: "Carly", nickname: "Mavericks", owners: ["{ABCD-1234}"], roster: { entries: [
       { playerId: 4000, lineupSlotId: 0, playerPoolEntry: { player: { id: 4000, fullName: "Pat Passer", defaultPositionId: 1, proTeamId: 12, injuryStatus: "ACTIVE" } } },
