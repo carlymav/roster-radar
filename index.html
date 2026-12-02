@@ -619,7 +619,8 @@ function renderAdvice() {
   }
   const who = (L, x, benched) => h("span", { class: "advice-player" },
     h("span", { class: "advice-info" }, nameBtn(x.pid), h("span", { class: "pill proj" }, `${x.proj.toFixed(1)} proj`),
-      x.role === "ir" ? h("span", { class: "pill ir" }, "IR slot") : x.role === "taxi" ? h("span", { class: "pill taxi" }, "Taxi") : null),
+      x.role === "ir" ? h("span", { class: "pill ir" }, "IR slot") : x.role === "taxi" ? h("span", { class: "pill taxi" }, "Taxi") : null,
+      statusPills(x.pid)),
     benched ? h("button", { type: "button", class: "ignore", title: "Don't suggest starting this player this week", onclick: () => setIgnored(L, x.pid, true) }, "Ignore") : null);
   const mixed = S.leagues.some((L) => L.platform !== "sleeper");
   box.append(h("div", { class: "advice" },

@@ -3,8 +3,8 @@ import { createRequire } from "node:module"; const { chromium } = createRequire(
 const SHOTS = process.argv[2];
 const P = (name, position, team, extra = {}) => ({ full_name: name, position, team, status: "Active", ...extra });
 const players = {
-  q1: P("Starting Qb", "QB", "KC"), q2: P("Bench Qb", "QB", "BUF"), w1: P("Starting Wr", "WR", "MIA"), w3: P("Superflex Wr", "WR", "SEA"),
-  r1: P("Locked Rb", "RB", "LCK"), r2: P("Bench Rb", "RB", "DET"), t1: P("Flex Te", "TE", "CHI"), w4: P("Ir Wr", "WR", "GB"),
+  q1: P("Starting Qb", "QB", "KC"), q2: P("Bench Qb", "QB", "BUF"), w1: P("Starting Wr", "WR", "MIA", { injury_status: "Questionable", injury_body_part: "Hamstring" }), w3: P("Superflex Wr", "WR", "SEA"),
+  r1: P("Locked Rb", "RB", "LCK"), r2: P("Bench Rb", "RB", "DET"), t1: P("Flex Te", "TE", "CHI"), w4: P("Ir Wr", "WR", "GB", { injury_status: "IR", injury_body_part: "Knee" }),
   l1: P("Starting Lb", "LB", "PHI", { fantasy_positions: ["LB"] }), l2: P("Taxi Lb", "LB", "DAL", { fantasy_positions: ["LB"] }), d1: P("Flex Dl", "DE", "NYG", { fantasy_positions: ["DL"] }),
   x1: P("Locked Bench Wr", "WR", "LCK"), z1: P("Tiny Edge Wr", "WR", "TB"), z2: P("Tiny Edge Starter", "WR", "NO"),
 };
@@ -37,6 +37,7 @@ await pg.goto(new URL("../../index.html", import.meta.url).href);
 await pg.fill("#username", "me"); await pg.click("#loadBtn");
 await pg.waitForFunction(() => document.querySelector("#accounts").textContent.includes("Sleeper3 teams"));
 const T = (s) => s.replace(/\s+/g, " ").trim();
+console.log("health in suggestions:", await pg.$$eval(".advice-player", (ps) => ps.filter((p) => p.querySelector(".sev-high,.sev-mid")).map((p) => p.querySelector(".p-name").textContent + " = " + [...p.querySelectorAll(".sev-high,.sev-mid")].map((x) => x.textContent).join(", "))));
 console.log("advice:", T(await pg.textContent("#advice")));
 console.log("tabs:", await pg.$$eval(".tab", (ts) => ts.map((t) => t.textContent).join(" | ")), "| tab bar overflows at 375px:", await pg.$eval(".tabs", (e) => e.scrollWidth > e.clientWidth + 1));
 await pg.setViewportSize({ width: 320, height: 1000 });
