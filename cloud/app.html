@@ -121,6 +121,11 @@ button.p-name:hover { color: var(--accent); }
 .advice-list { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .advice-verb { font: 600 13px/1 var(--display); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); min-width: 3.6em; }
 .advice a { color: var(--accent); font-weight: 600; }
+.advice.quiet { padding: 10px 16px; }
+.advice .ignore { font: 600 12px/1 var(--display); letter-spacing: .07em; padding: 5px 9px 4px; border-radius: 999px; background: transparent; color: var(--muted); border: 1px solid var(--line); }
+.advice .ignore:hover { color: var(--ink); border-color: var(--muted); }
+button.linkish { background: none; border: 0; padding: 0; font: inherit; text-transform: none; letter-spacing: 0; color: var(--accent); font-weight: 600; text-decoration: underline; cursor: pointer; }
+.advice-move { grid-template-columns: 5em 1fr; }
 .pill.proj { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
 .alert-link { color: var(--danger); font-size: 13px; font-weight: 600; }
 .pill.sev-mid { background: var(--warn-soft); color: var(--warn); }
@@ -553,7 +558,7 @@ function lineupAdvice(L) {
   const role = new Map(L.mine.map((m) => [m.pid, m.role]));
   const slots = L.lineup.map((x) => ({ slot: x.slot, elig: SLOT_ELIG[x.slot] || [], cur: x.pid }));
   // Keep a slot as is when its player is locked, or when we can't tell who may play there.
-  const best = slots.map((s) => (s.cur && (isLocked(s.cur) || !eligFor(s.cur).some((g) => s.elig.includes(g)))) || !s.elig.length ? s.cur : undefined);
+  const best = slots.map((s) => (s.cur && (isLocked(s.cur) || isIgnored(L, s.cur) || !eligFor(s.cur).some((g) => s.elig.includes(g)))) || !s.elig.length ? s.cur : undefined);
   const used = new Set(best.filter(Boolean));
   // Current starters get a 1-point head start so near-ties don't produce pointless swaps.
   const rank = (m) => proj.get(m.pid) + (m.role === "start" ? 1 : 0);
@@ -574,13 +579,39 @@ function lineupAdvice(L) {
   return ins.length ? { ins, outs, gain } : null;
 }
 
+// Starters you've chosen to keep in despite a suggestion. Remembered for the current week only.
+const IGNORE_KEY = "rr.ignoreSit";
+function ignoreKeys() {
+  let all = {};
+  try { all = JSON.parse(store.get(IGNORE_KEY) || "{}") || {}; } catch {}
+  const week = `${S.season}-${S.week}`;
+  return all.week === week ? all : { week, keys: [] };
+}
+const ignoreId = (L, pid) => L.id + "|" + pid;
+function isIgnored(L, pid) { return ignoreKeys().keys.includes(ignoreId(L, pid)); }
+function setIgnored(L, pid, on) {
+  const all = ignoreKeys(), id = ignoreId(L, pid);
+  all.keys = all.keys.filter((k) => k !== id);
+  if (on) all.keys.push(id);
+  store.set(IGNORE_KEY, JSON.stringify(all));
+  renderAdvice();
+}
+function clearIgnored() { store.set(IGNORE_KEY, JSON.stringify({ week: `${S.season}-${S.week}`, keys: [] })); renderAdvice(); }
+
 function renderAdvice() {
   const box = $("advice"); box.replaceChildren();
   if (!S || !S.proj) return;
   const items = S.leagues.map((L) => ({ L, a: lineupAdvice(L) })).filter((x) => x.a).sort((x, y) => y.a.gain - x.a.gain);
-  if (!items.length) return;
-  const who = (x) => h("span", { class: "advice-player" }, nameBtn(x.pid), h("span", { class: "pill proj" }, `${x.proj.toFixed(1)} proj`),
-    x.role === "ir" ? h("span", { class: "pill ir" }, "IR slot") : x.role === "taxi" ? h("span", { class: "pill taxi" }, "Taxi") : null);
+  const ignoredCount = ignoreKeys().keys.filter((k) => S.leagues.some((L) => k.startsWith(L.id + "|"))).length;
+  const restore = ignoredCount ? h("div", { class: "p-sub" }, `${ignoredCount} starter${ignoredCount === 1 ? "" : "s"} kept in by you this week. `,
+    h("button", { type: "button", class: "linkish", onclick: clearIgnored }, "Show those suggestions again")) : null;
+  if (!items.length) {
+    if (restore) box.append(h("div", { class: "advice quiet" }, restore));
+    return;
+  }
+  const who = (L, x, starting) => h("span", { class: "advice-player" }, nameBtn(x.pid), h("span", { class: "pill proj" }, `${x.proj.toFixed(1)} proj`),
+    x.role === "ir" ? h("span", { class: "pill ir" }, "IR slot") : x.role === "taxi" ? h("span", { class: "pill taxi" }, "Taxi") : null,
+    starting ? h("button", { type: "button", class: "ignore", title: "Keep this player in your lineup and stop suggesting it this week", onclick: () => setIgnored(L, x.pid, true) }, "Ignore") : null);
   const mixed = S.leagues.some((L) => L.platform !== "sleeper");
   box.append(h("div", { class: "advice" },
     h("div", { class: "alert-head" }, h("span", { class: "alert-num" }, items.length),
@@ -591,14 +622,16 @@ function renderAdvice() {
       return h("div", { class: "advice-row" },
         h("div", { class: "advice-league" }, srcTag(L), h("b", {}, L.name), h("span", { class: "p-sub" }, `+${a.gain.toFixed(1)} projected`),
           h("a", { href: L.url, target: "_blank", rel: "noopener" }, "Open in " + PLATFORM[L.platform])),
-        h("div", { class: "advice-move" }, h("span", { class: "advice-verb" }, "Start"), h("div", { class: "advice-list" }, a.ins.map(who))),
-        a.outs.length ? h("div", { class: "advice-move" }, h("span", { class: "advice-verb" }, "Bench"), h("div", { class: "advice-list" }, a.outs.map(who))) : null,
+        h("div", { class: "p-sub" }, a.outs.length ? "Consider starting these bench players in place of these starters:" : "Consider starting these bench players:"),
+        h("div", { class: "advice-move" }, h("span", { class: "advice-verb" }, "Bench"), h("div", { class: "advice-list" }, a.ins.map((x) => who(L, x, false)))),
+        a.outs.length ? h("div", { class: "advice-move" }, h("span", { class: "advice-verb" }, "Starting"), h("div", { class: "advice-list" }, a.outs.map((x) => who(L, x, true)))) : null,
         extra > 0 ? h("div", { class: "p-sub" }, `Fills ${extra === 1 ? "an empty spot" : extra + " empty spots"}.`) : null,
         notes.length ? h("div", { class: "p-sub" }, "To do this, " + notes.join(" and ") + ".") : null);
     })),
+    restore,
     h("div", { class: "p-sub" }, `Based on Sleeper's Week ${S.week} projections, scored with your league's settings` +
       (mixed ? " on Sleeper and with half a point per catch on Yahoo and ESPN" : "") +
-      ". You may need to shuffle players between slots (for example FLEX and RB). Players whose games have started are left alone.")));
+      ". You may need to shuffle players between slots (for example FLEX and RB). Players whose games have started are left alone. Ignore keeps a starter in for this week.")));
 }
 
 function playerCard(pid, opts = {}) {
