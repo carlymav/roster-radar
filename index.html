@@ -77,6 +77,12 @@ button:disabled { opacity: .55; cursor: progress; }
 .alert { background: var(--danger-soft); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .alert.clear { background: var(--accent-soft); }
 .alert-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.alert.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; border-radius: 6px; }
+.alert.fold > summary::-webkit-details-marker { display: none; }
+.alert.fold > summary::after { content: ""; margin-left: auto; flex: none; width: 9px; height: 9px; border-right: 2px solid var(--danger); border-bottom: 2px solid var(--danger); transform: rotate(45deg); margin-bottom: 4px; }
+.alert.fold:not([open]) > summary::after { transform: rotate(-45deg); margin-bottom: 0; }
+.alert.fold > summary:focus-visible { outline: 2px solid var(--danger); outline-offset: 3px; }
+.alert.fold > .alert-list { margin-top: 10px; }
 .alert-num { font: 700 34px/1 var(--display); color: var(--danger); font-variant-numeric: tabular-nums; }
 .alert.clear .alert-num { color: var(--accent); }
 .alert-list { display: flex; flex-direction: column; gap: 6px; }
@@ -542,15 +548,19 @@ function renderAlert() {
     return;
   }
   const where = (u) => `${u.league.name} (${appLabel(u.league)})`;
-  box.append(h("div", { class: "alert" },
-    h("div", { class: "alert-head" }, h("span", { class: "alert-num" }, spots),
-      h("h2", {}, spots === 1 ? "Lineup spot needs attention" : "Lineup spots need attention")),
+  // The box folds closed. It stays closed until the list of problems changes, then opens again by itself.
+  const signature = hits.map((x) => x.pid + ":" + x.starting.map((u) => u.league.id).join(",")).concat(empties.map((L) => L.id + ":" + L.empty.join(","))).sort().join("|");
+  const d = h("details", { class: "alert fold", open: store.get("rr.alertClosed") === signature ? null : "" },
+    h("summary", {}, h("div", { class: "alert-head" }, h("span", { class: "alert-num" }, spots),
+      h("h2", {}, spots === 1 ? "Lineup spot needs attention" : "Lineup spots need attention"))),
     h("div", { class: "alert-list" },
       hits.map((x) => h("div", { class: "alert-row" }, nameBtn(x.pid), statusPills(x.pid),
         h("span", { class: "p-sub" }, "starting in " + x.starting.map(where).join(", ")))),
       empties.map((L) => h("div", { class: "alert-row" }, h("span", { class: "p-name" }, L.empty.length === 1 ? "Empty spot" : `${L.empty.length} empty spots`),
         h("span", { class: "pill sev-high" }, L.empty.join(", ")),
-        h("span", { class: "p-sub" }, `in ${L.name} (${appLabel(L)}) · `), h("a", { href: L.url, target: "_blank", rel: "noopener", class: "alert-link" }, "Open in " + PLATFORM[L.platform]))))));
+        h("span", { class: "p-sub" }, `in ${L.name} (${appLabel(L)}) · `), h("a", { href: L.url, target: "_blank", rel: "noopener", class: "alert-link" }, "Open in " + PLATFORM[L.platform])))));
+  d.addEventListener("toggle", () => store.set("rr.alertClosed", d.open ? "" : signature));
+  box.append(d);
 }
 
 
