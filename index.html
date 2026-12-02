@@ -180,6 +180,7 @@ td button.p-name { font-size: 17px; }
 .ww-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ww-pos { font: 600 17px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
 .ww-sec { border-top: 1px solid var(--line); }
+.ww-sub { font: 600 13px/1 var(--display); letter-spacing: .06em; color: var(--muted); }
 .ww-sec > summary { list-style: none; display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 12px 0; border-radius: 6px; }
 .ww-sec > summary::-webkit-details-marker { display: none; }
 .ww-sec > summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin: 0 4px 3px 2px; }
@@ -879,7 +880,7 @@ function leagueDetail(L) {
       const txs = (await Promise.all(weeks.map((w) => get(`/league/${L.key}/transactions/${w}`).catch(() => [])))).flat();
       const cutoff = Date.now() - (src.clearDays || 2) * 86400000;
       for (const t of txs) if (t && t.status === "complete" && t.drops && (t.status_updated || t.created) > cutoff) for (const pid of Object.keys(t.drops)) waivers.add(pid);
-      return { rostered: new Set(src.allRostered), waivers, positions: src.positions, score: sleeperScorer(src.scoring), note: "Points use your league's scoring." };
+      return { rostered: new Set(src.allRostered), waivers, positions: src.positions, slots: (src.lineup || []).map((x) => x.slot), score: sleeperScorer(src.scoring), note: "Points use your league's scoring." };
     }
     const q = L.platform === "yahoo" ? "key" : "id";
     const r = await fetch(`api/${L.platform}/league?${q}=${encodeURIComponent(L.key)}`, { credentials: "same-origin", headers: { Accept: "application/json" } });
@@ -889,11 +890,28 @@ function leagueDetail(L) {
     const recTxt = j.rec ? `${j.rec} per catch` : "no points per catch";
     const positions = WW_POS.filter((p) => (j.positions || []).includes(p));
     const idpTxt = positions.some((p) => IDP.has(p)) ? " Defensive players use typical IDP scoring." : "";
-    return { rostered: ids(j.rostered), waivers: ids(j.waivers), positions, score: approxScorer(j.rec || 0), note: `Points are close to your league's scoring: standard, ${recTxt}.${idpTxt}` };
+    return { rostered: ids(j.rostered), waivers: ids(j.waivers), positions, slots: j.slots || [], score: approxScorer(j.rec || 0), note: `Points are close to your league's scoring: standard, ${recTxt}.${idpTxt}` };
   })();
   WW.details.set(L.id, pr);
   pr.catch(() => WW.details.delete(L.id));
   return pr;
+}
+
+// Names for lineup spots that take more than one position, keyed by the positions they take.
+const COMBO_NAME = { "RB/WR/TE": "FLEX", "QB/RB/WR/TE": "Superflex", "WR/TE": "WR/TE flex", "RB/WR": "RB/WR flex", "RB/TE": "RB/TE flex", "DL/LB/DB": "IDP flex" };
+// Waiver sections for a league: each position it starts, then each combined spot (FLEX, Superflex, IDP flex...).
+function wwSections(positions, slots) {
+  const out = positions.map((p) => ({ key: p, label: p, sub: "", set: [p] }));
+  const seen = new Set();
+  for (const slot of slots || []) {
+    const set = WW_POS.filter((p) => (SLOT_ELIG[slot] || []).includes(p) && positions.includes(p));
+    const id = set.join("/");
+    if (set.length < 2 || seen.has(id)) continue;
+    seen.add(id);
+    const label = COMBO_NAME[id] || id + " flex";
+    out.push({ key: label.toUpperCase(), label, sub: id, set });
+  }
+  return out;
 }
 
 function rankLeague(det, N, X, L, compare) {
@@ -911,25 +929,27 @@ function rankLeague(det, N, X, L, compare) {
       if (arr.length < X) { arr.push({ week, pts: det.score(st, p) }); games.set(pid, arr); }
     }
   }
-  const byPos = Object.fromEntries(positions.map((p) => [p, []]));
+  const sections = wwSections(positions, det.slots && det.slots.length ? det.slots : (L.lineup || []).map((x) => x.slot));
+  const fits = (pid, sec) => cposAll(S.players[pid] || S.extra[pid]).some((g) => sec.set.includes(g));
+  const byPos = Object.fromEntries(sections.map((sec) => [sec.key, []]));
   for (const [pid, arr] of games) {
     const row = { pid, games: arr, avg: arr.reduce((a, g) => a + g.pts, 0) / arr.length };
-    for (const g of cposAll(S.players[pid])) if (byPos[g]) byPos[g].push(row);
+    for (const sec of sections) if (fits(pid, sec)) byPos[sec.key].push(row);
   }
-  for (const pos of positions) byPos[pos] = byPos[pos].sort((a, b) => b.avg - a.avg).slice(0, N);
+  for (const sec of sections) byPos[sec.key] = byPos[sec.key].sort((a, b) => b.avg - a.avg).slice(0, N);
   if (compare) {
     // My own players at each position, scored the same way, slotted in by average (they don't count toward N).
     for (const m of L.mine) {
-      const groups = cposAll(S.players[m.pid] || S.extra[m.pid]).filter((g) => positions.includes(g));
+      const groups = sections.filter((sec) => fits(m.pid, sec)).map((sec) => sec.key);
       if (!groups.length) continue;
       const arr = [];
       for (const { week, data } of WW.weeks) { const st = data[m.pid]; if (st && arr.length < X) arr.push({ week, pts: det.score(st, S.players[m.pid]) }); }
       const row = { pid: m.pid, games: arr, avg: arr.length ? arr.reduce((a, x) => a + x.pts, 0) / arr.length : null, mine: m };
       for (const g of groups) if (!byPos[g].some((r) => r.pid === m.pid)) byPos[g].push(row);
     }
-    for (const pos of positions) byPos[pos].sort((a, b) => (b.avg ?? -Infinity) - (a.avg ?? -Infinity));
+    for (const sec of sections) byPos[sec.key].sort((a, b) => (b.avg ?? -Infinity) - (a.avg ?? -Infinity));
   }
-  return { positions, byPos };
+  return { sections, byPos };
 }
 
 const wwClosed = new Set((() => { try { return JSON.parse(store.get("rr.wwClosed") || "[]"); } catch { return []; } })());
@@ -959,12 +979,12 @@ function leagueBlock(L, det, err, N, X, compare) {
   const card = h("div", { class: "card ww-league" }, h("div", { class: "ww-head" }, srcTag(L), h("h2", {}, L.name)));
   if (err) { card.append(h("div", { class: "status err" }, err)); return card; }
   card.append(h("div", { class: "p-sub" }, det.note + (L.platform === "sleeper" ? " Waiver status is based on recent drops." : "")));
-  const { positions, byPos } = rankLeague(det, N, X, L, compare);
-  for (const pos of positions) {
+  const { sections, byPos } = rankLeague(det, N, X, L, compare);
+  for (const { key: pos, label, sub } of sections) {
     // Each position folds open and closed; the choice applies to that position in every league and is remembered.
     const avail = byPos[pos].filter((r) => !r.mine).length, mine = byPos[pos].length - avail;
     const sec = h("details", { class: "ww-sec", "data-pos": pos, open: wwClosed.has(pos) ? null : "" },
-      h("summary", {}, h("span", { class: "ww-pos" }, pos),
+      h("summary", {}, h("span", { class: "ww-pos" }, label), sub ? h("span", { class: "ww-sub" }, sub) : null,
         h("span", { class: "p-sub" }, (avail ? `${avail} available` : "none available") + (mine ? ` · ${mine} yours` : ""))));
     sec.addEventListener("toggle", () => { if (sec.open === wwClosed.has(pos)) setPosOpen(pos, sec.open); });
     card.append(sec);

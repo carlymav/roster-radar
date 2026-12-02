@@ -59,7 +59,13 @@ await pg.selectOption("#wwLeague", "*");
 await pg.waitForFunction(() => /Ranked by/.test(document.querySelector("#wwStatus").textContent), null, { timeout: 15000 });
 await pg.check("#wwMine"); await pg.waitForTimeout(300);
 const blocks = await pg.$$eval(".ww-league", (els) => els.map((e) => e.innerText.replace(/\s+/g, " ")));
-for (const bl of blocks) console.log("BLOCK:", bl.replace(/# PLAYER AVG \(3\) RECENT GAMES, NEWEST FIRST /g, ""), "\n");
+const sections = await pg.$$eval(".ww-league", (ls) => ls.map((l) => l.querySelector("h2").textContent + ": " + [...l.querySelectorAll("details.ww-sec")].map((d) => {
+  const head = d.querySelector(".ww-pos").textContent + (d.querySelector(".ww-sub") ? " (" + d.querySelector(".ww-sub").textContent + ")" : "");
+  const names = [...d.querySelectorAll("tbody tr:not(.mine) .p-name")].map((n) => n.textContent).join(", ");
+  return d.querySelector(".ww-sub") ? head + " [" + names + "]" : head;
+}).join(" | ")));
+for (const x of sections) console.log("SECTIONS:", x);
+for (const bl of blocks) if (0) console.log("BLOCK:", bl.replace(/# PLAYER AVG \(3\) RECENT GAMES, NEWEST FIRST /g, ""), "\n");
 console.log("status:", T(await pg.textContent("#wwStatus")));
 await pg.fill("#wwN", "1"); await pg.fill("#wwX", "1"); await pg.waitForTimeout(300);
 if (0) console.log("N=1 X=1 Work League:", (await pg.$$eval(".ww-league", (els) => els.map((e) => e.innerText.replace(/\s+/g, " "))))[3]);

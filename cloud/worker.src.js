@@ -243,12 +243,13 @@ async function yahooLeague(env, key) {
     const st = ymerge(ymerge(settings.fantasy_content && settings.fantasy_content.league).settings);
     const mods = (st.stat_modifiers && st.stat_modifiers.stats) || [];
     const recMod = mods.map((x) => x.stat || x).find((x) => String(x.stat_id) === "11");
-    const pos = new Set();
+    const pos = new Set(), slots = [];
     for (const x of st.roster_positions || []) {
       const rp = (x && (x.roster_position || x)) || {};
+      if (rp.position && rp.position !== "BN" && rp.position !== "IR") slots.push(rp.position);
       for (const p of Y_SLOT_POS[rp.position] || []) pos.add(p);
     }
-    return { status: "ok", rec: recMod ? parseFloat(recMod.value) || 0 : 0, positions: orderPositions(pos), rostered, waivers };
+    return { status: "ok", rec: recMod ? parseFloat(recMod.value) || 0 : 0, positions: orderPositions(pos), slots, rostered, waivers };
   } catch (e) {
     if (e.auth) return { status: "not_connected", message: "Yahoo sign-in expired." };
     return { status: "error", message: e.message };
@@ -343,9 +344,12 @@ async function espnLeague(env, id) {
     waivers = (w.players || []).filter((x) => !x.status || x.status === "WAIVERS").map((x) => espnRef(x.player || {}));
   }
   const counts = (d.settings && d.settings.rosterSettings && d.settings.rosterSettings.lineupSlotCounts) || {};
-  const pos = new Set();
-  for (const [slot, n] of Object.entries(counts)) if (n > 0) for (const p of E_SLOT_POS[slot] || []) pos.add(p);
-  return { status: "ok", rec: recItem ? Number(recItem.points) || 0 : 0, positions: orderPositions(pos), rostered, waivers };
+  const pos = new Set(), slots = [];
+  for (const [slot, n] of Object.entries(counts)) if (n > 0) {
+    if (E_SLOT[slot] && slot !== "20" && slot !== "21") slots.push(E_SLOT[slot]);
+    for (const p of E_SLOT_POS[slot] || []) pos.add(p);
+  }
+  return { status: "ok", rec: recItem ? Number(recItem.points) || 0 : 0, positions: orderPositions(pos), slots, rostered, waivers };
 }
 
 // ---------- helpers ----------
