@@ -108,6 +108,8 @@ button.p-name:hover { color: var(--accent); }
 .pill.ir, .pill.taxi { background: transparent; border: 1px solid var(--line); color: var(--muted); }
 .pill.vs { background: transparent; border: 1px dashed var(--muted); color: var(--muted); }
 .pill.sev-high { background: var(--danger); color: var(--surface); }
+.pill.bye { background: var(--ink); color: var(--surface); }
+.alert-link { color: var(--danger); font-size: 13px; font-weight: 600; }
 .pill.sev-mid { background: var(--warn-soft); color: var(--warn); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { font-size: 13px; padding: 3px 9px; border-radius: 6px; background: var(--chip); }
@@ -202,7 +204,7 @@ td.games { color: var(--muted); font-size: 13px; }
 "use strict";
 const SERVER_ENABLED = true; // false in the Sleeper-only (GitHub Pages) build
 const API = "https://api.sleeper.app/v1";
-const PLAYERS_KEY = "rr.players4";
+const PLAYERS_KEY = "rr.players5";
 const PLAYERS_MAX_AGE = 6 * 3600 * 1000; // Sleeper asks apps not to pull the full player list too often
 const SEVERITY = { Out: 3, IR: 3, PUP: 3, Sus: 3, COV: 3, NA: 3, DNR: 3, Doubtful: 2, Questionable: 1 };
 const SLOT_LABEL = { SUPER_FLEX: "SF", FLEX: "FLEX", REC_FLEX: "W/T", WRRB_FLEX: "W/R", IDP_FLEX: "IDP" };
@@ -251,6 +253,7 @@ async function loadPlayers(force) {
     if (!name) continue;
     const d = { n: name, p: p.position || "", t: p.team || "FA", s: p.injury_status || "", b: p.injury_body_part || "" };
     if (Array.isArray(p.fantasy_positions) && p.fantasy_positions.some((x) => x !== d.p)) d.f = p.fantasy_positions;
+    if (p.status && p.status !== "Active") d.a = p.status; // e.g. "Inactive", "Injured Reserve"
     if (p.yahoo_id) d.y = String(p.yahoo_id);
     if (p.espn_id) d.e = String(p.espn_id);
     data[id] = d;
@@ -295,7 +298,8 @@ async function loadSleeper(username, nfl) {
       if (startIdx.has(pid)) { const s = slots[startIdx.get(pid)] || ""; return { ref: { sleeper: pid }, role: "start", slot: SLOT_LABEL[s] || s }; }
       return { ref: { sleeper: pid }, role: reserve.has(pid) ? "ir" : taxi.has(pid) ? "taxi" : "bench", slot: "" };
     });
-    return { key: L.league_id, name: L.name, url: `https://sleeper.com/leagues/${L.league_id}/team`, bestBall: !!(L.settings && L.settings.best_ball), players, opp,
+    const empty = slots.map((s, i) => ((mine.starters || [])[i] && mine.starters[i] !== "0" ? null : SLOT_LABEL[s] || s)).filter(Boolean);
+    return { key: L.league_id, name: L.name, url: `https://sleeper.com/leagues/${L.league_id}/team`, bestBall: !!(L.settings && L.settings.best_ball), players, opp, empty,
       allRostered: (rosters || []).flatMap((r) => r.players || []), positions: slotPositions(L.roster_positions), scoring: L.scoring_settings || {}, clearDays: (L.settings && L.settings.waiver_clear_days) ?? 2 };
   }))).filter(Boolean);
   return { platform: "sleeper", status: "ok", leagues };
@@ -342,12 +346,27 @@ function resolve(ref, info, players, extra) {
   return pid;
 }
 
+// NFL teams with no game this week, from Sleeper's schedule. Empty if the schedule can't be read.
+async function loadByes(nfl) {
+  if (nfl.season_type !== "regular" || !nfl.week) return new Set();
+  try {
+    const r = await fetch(`https://api.sleeper.app/schedule/nfl/regular/${nfl.league_season || nfl.season}`);
+    const games = await r.json();
+    if (!Array.isArray(games)) return new Set();
+    const week = games.filter((g) => g.week === nfl.week);
+    if (!week.length) return new Set();
+    const playing = new Set(week.flatMap((g) => [g.home, g.away]));
+    return new Set(games.flatMap((g) => [g.home, g.away]).filter((t) => !playing.has(t)));
+  } catch { return new Set(); }
+}
+
 async function load(username, forcePlayers) {
   setStatus("Loading your teams…");
   const nflP = get("/state/nfl");
   const playersP = loadPlayers(forcePlayers);
   const sleeperP = nflP.then((nfl) => loadSleeper(username, nfl)).catch((e) => ({ platform: "sleeper", status: "error", message: e.message, leagues: [] }));
-  const [nfl, players, ...sources] = await Promise.all([nflP, playersP, sleeperP, loadServer("yahoo"), loadServer("espn")]);
+  const byesP = nflP.then(loadByes);
+  const [nfl, players, byes, ...sources] = await Promise.all([nflP, playersP, byesP, sleeperP, loadServer("yahoo"), loadServer("espn")]);
 
   if (!IDX || IDX.ts !== players.ts) { IDX = buildIndex(players.data); IDX.ts = players.ts; }
   const extra = {};
@@ -355,7 +374,7 @@ async function load(username, forcePlayers) {
   const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
   for (const src of sources) {
     for (const L of src.leagues || []) {
-      const league = { id: src.platform + ":" + L.key, key: L.key, platform: src.platform, name: L.name, url: L.url, bestBall: !!L.bestBall, teamName: L.teamName || "", src: L, mine: [] };
+      const league = { id: src.platform + ":" + L.key, key: L.key, platform: src.platform, name: L.name, url: L.url, bestBall: !!L.bestBall, teamName: L.teamName || "", src: L, mine: [], empty: L.empty || [] };
       leagues.push(league);
       for (const pl of L.players || []) {
         const pid = resolve(pl.ref || {}, pl, players.data, extra);
@@ -375,7 +394,7 @@ async function load(username, forcePlayers) {
     for (const x of extStatus.get(pid) || []) if (sev(x.s) > sev(best.s)) best = x;
     merged.set(pid, Object.assign({}, base, best));
   }
-  return { nfl, season: nfl.league_season || nfl.season, week: nfl.week || 0, sources, leagues, players: players.data, extra, merged, playersTs: players.ts, mineIdx, vsIdx, loadedAt: Date.now() };
+  return { nfl, byes, season: nfl.league_season || nfl.season, week: nfl.week || 0, sources, leagues, players: players.data, extra, merged, playersTs: players.ts, mineIdx, vsIdx, loadedAt: Date.now() };
 }
 
 // ---------- rendering ----------
@@ -386,6 +405,20 @@ const ago = (ts) => { const m = Math.round((Date.now() - ts) / 60000); return m 
 function statusPill(p) {
   if (!p.s) return null;
   return h("span", { class: "pill " + (sev(p.s) >= 2 ? "sev-high" : "sev-mid") }, p.s + (p.b ? " · " + p.b : ""));
+}
+// Reasons a player won't score this week, other than an injury designation (which statusPill shows).
+function otherProblems(pid) {
+  const p = P(pid), out = [];
+  if (p.a === "Injured Reserve" && p.s !== "IR") out.push({ label: "Injured Reserve", sev: 3 });
+  if (p.p !== "DEF" && p.t === "FA" && !String(pid).startsWith("x:")) out.push({ label: "No NFL team", sev: 3 });
+  else if (p.a === "Inactive" && sev(p.s) < 2) out.push({ label: "Inactive", sev: 2 });
+  if (p.t && S.byes && S.byes.has(p.t)) out.push({ label: "Bye week", sev: 3 });
+  return out;
+}
+// The most serious reason (3 = won't play, 2 = unlikely, 0 = fine).
+function worst(pid) { return Math.max(sev(P(pid).s), ...otherProblems(pid).map((x) => x.sev)); }
+function statusPills(pid) {
+  return [statusPill(P(pid)), ...otherProblems(pid).map((x) => h("span", { class: "pill sev-high" + (x.label === "Bye week" ? " bye" : "") }, x.label))];
 }
 function rolePill(u) {
   if (u.role === "start") return h("span", { class: "pill start" }, "Starting" + (u.slot ? " · " + u.slot : ""));
@@ -423,31 +456,36 @@ function renderAlert() {
   if (!S) return;
   const hits = [];
   for (const [pid, uses] of S.mineIdx) {
-    const p = P(pid);
-    if (sev(p.s) < 2) continue;
+    const w = worst(pid);
+    if (w < 2) continue;
     const starting = uses.filter((u) => u.role === "start" && !u.league.bestBall);
-    if (starting.length) hits.push({ pid, p, starting });
+    if (starting.length) hits.push({ pid, w, starting });
   }
-  hits.sort((a, b) => sev(b.p.s) - sev(a.p.s) || b.starting.length - a.starting.length);
-  const spots = hits.reduce((n, x) => n + x.starting.length, 0);
-  if (!hits.length) {
+  hits.sort((a, b) => b.w - a.w || b.starting.length - a.starting.length);
+  const empties = S.leagues.filter((L) => !L.bestBall && L.empty.length);
+  const spots = hits.reduce((n, x) => n + x.starting.length, 0) + empties.reduce((n, L) => n + L.empty.length, 0);
+  if (!spots) {
     box.append(h("div", { class: "alert clear" }, h("div", { class: "alert-head" },
-      h("span", { class: "alert-num" }, "0"), h("h2", {}, "Out or doubtful players in your starting lineups"))));
+      h("span", { class: "alert-num" }, "0"), h("h2", {}, "Lineup spots that need attention"))));
     return;
   }
+  const where = (u) => `${u.league.name} (${PLATFORM[u.league.platform]})`;
   box.append(h("div", { class: "alert" },
     h("div", { class: "alert-head" }, h("span", { class: "alert-num" }, spots),
-      h("h2", {}, spots === 1 ? "Lineup spot held by an Out or Doubtful player" : "Lineup spots held by Out or Doubtful players")),
-    h("div", { class: "alert-list" }, hits.map((x) => h("div", { class: "alert-row" },
-      nameBtn(x.pid), statusPill(x.p),
-      h("span", { class: "p-sub" }, "starting in " + x.starting.map((u) => `${u.league.name} (${PLATFORM[u.league.platform]})`).join(", ")))))));
+      h("h2", {}, spots === 1 ? "Lineup spot needs attention" : "Lineup spots need attention")),
+    h("div", { class: "alert-list" },
+      hits.map((x) => h("div", { class: "alert-row" }, nameBtn(x.pid), statusPills(x.pid),
+        h("span", { class: "p-sub" }, "starting in " + x.starting.map(where).join(", ")))),
+      empties.map((L) => h("div", { class: "alert-row" }, h("span", { class: "p-name" }, L.empty.length === 1 ? "Empty spot" : `${L.empty.length} empty spots`),
+        h("span", { class: "pill sev-high" }, L.empty.join(", ")),
+        h("span", { class: "p-sub" }, `in ${L.name} (${PLATFORM[L.platform]}) · `), h("a", { href: L.url, target: "_blank", rel: "noopener", class: "alert-link" }, "Open in " + PLATFORM[L.platform]))))));
 }
 
 function playerCard(pid, opts = {}) {
   const p = P(pid), uses = S.mineIdx.get(pid) || [], vs = S.vsIdx.get(pid) || [];
   const starts = uses.filter((u) => u.role === "start").length;
   const card = h("div", { class: "card" },
-    h("div", { class: "p-head" }, opts.big ? h("span", { class: "p-name" }, p.n) : nameBtn(pid), sub(p), statusPill(p)),
+    h("div", { class: "p-head" }, opts.big ? h("span", { class: "p-name" }, p.n) : nameBtn(pid), sub(p), statusPills(pid)),
     h("div", { class: "summary" }, uses.length
       ? [`On `, h("b", {}, uses.length), ` of your ${S.leagues.length} teams · starting in `, h("b", {}, starts)]
       : "Not on any of your teams."));
@@ -501,13 +539,13 @@ function renderSearch() {
 function renderInjuries() {
   const panel = $("panel-injuries"); panel.replaceChildren();
   if (!S) return;
-  const list = [...S.mineIdx.keys()].filter((pid) => P(pid).s)
-    .map((pid) => ({ pid, p: P(pid), starts: S.mineIdx.get(pid).filter((u) => u.role === "start").length }))
-    .sort((a, b) => sev(b.p.s) - sev(a.p.s) || b.starts - a.starts || a.p.n.localeCompare(b.p.n));
-  if (!list.length) { panel.append(h("div", { class: "empty" }, "None of your rostered players carry an injury designation right now.")); return; }
+  const list = [...S.mineIdx.keys()].filter((pid) => P(pid).s || otherProblems(pid).some((x) => x.label !== "Bye week"))
+    .map((pid) => ({ pid, p: P(pid), w: worst(pid), starts: S.mineIdx.get(pid).filter((u) => u.role === "start").length }))
+    .sort((a, b) => b.w - a.w || b.starts - a.starts || a.p.n.localeCompare(b.p.n));
+  if (!list.length) { panel.append(h("div", { class: "empty" }, "None of your rostered players are injured, suspended or inactive right now.")); return; }
   for (const x of list) {
     panel.append(h("div", { class: "card" },
-      h("div", { class: "p-head" }, nameBtn(x.pid), sub(x.p), statusPill(x.p)),
+      h("div", { class: "p-head" }, nameBtn(x.pid), sub(x.p), statusPills(x.pid)),
       h("div", { class: "chips" }, S.mineIdx.get(x.pid).map((u) => h("span", { class: "chip" + (u.role === "start" ? " start" : "") },
         `${u.league.name} (${PLATFORM[u.league.platform]})` + (u.role === "start" ? " · starting" : u.role === "ir" ? " · IR slot" : ""))))));
   }
@@ -523,7 +561,7 @@ function renderExposure() {
   if (!rows.length) { box.append(h("div", { class: "empty" }, "No players match that filter.")); return; }
   box.append(h("div", { class: "tbl-wrap" }, h("table", {},
     h("thead", {}, h("tr", {}, h("th", {}, "Player"), h("th", {}, "Pos"), h("th", {}, "Team"), h("th", {}, "Status"), h("th", { class: "num" }, "Teams"), h("th", { class: "num" }, "Starting"))),
-    h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, nameBtn(r.pid)), h("td", {}, r.p.p), h("td", {}, r.p.t), h("td", {}, statusPill(r.p) || "—"),
+    h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, nameBtn(r.pid)), h("td", {}, r.p.p), h("td", {}, r.p.t), h("td", {}, statusPills(r.pid).filter(Boolean).length ? statusPills(r.pid) : "—"),
       h("td", { class: "num" }, r.n), h("td", { class: "num" }, r.s)))))));
 }
 
@@ -703,7 +741,7 @@ function leagueBlock(L, det, err, N, X, compare) {
         return h("tr", { class: r.mine ? "mine" : null },
           h("td", { class: "rank num" }, r.mine ? "" : ++rank),
           h("td", { class: "who" }, h("div", {}, nameBtn(r.pid), " ", h("span", { class: "p-sub" }, [p.t, cposAll(S.players[r.pid] || S.extra[r.pid]).length > 1 ? cposAll(S.players[r.pid] || S.extra[r.pid]).join("/") : ""].filter(Boolean).join(" · "))),
-            h("div", { class: "tags" }, tags, statusPill(p))),
+            h("div", { class: "tags" }, tags, statusPills(r.pid))),
           h("td", { class: "num avg" }, r.avg == null ? "—" : r.avg.toFixed(1)),
           h("td", { class: "games" }, games));
       }); })()))));
