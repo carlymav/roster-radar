@@ -112,22 +112,39 @@ button.p-name:hover { color: var(--accent); }
 .pill.bye { background: var(--ink); color: var(--surface); }
 .advice { background: var(--accent-soft); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .advice .alert-num { color: var(--accent); }
-.advice-row { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
-.advice-league { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-.advice-league b { font: 600 18px/1.1 var(--display); }
-.advice-player { display: flex; align-items: center; gap: 8px; }
-.advice-info { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1; min-width: 0; }
-.advice-player .ignore { flex: none; }
-.advice-move { display: grid; grid-template-columns: 4em 1fr; align-items: start; gap: 8px; }
-.advice-move .advice-verb { padding-top: 5px; }
-.advice-list { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.advice-verb { font: 600 13px/1 var(--display); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); min-width: 3.6em; }
+.adv-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .advice a { color: var(--accent); font-weight: 600; }
+.adv-league { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.adv-league > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 12px 14px; }
+.adv-league > summary::-webkit-details-marker { display: none; }
+.adv-league > summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin-bottom: 3px; }
+.adv-league:not([open]) > summary::before { transform: rotate(-45deg); margin-bottom: 0; }
+.adv-league > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.adv-title { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.adv-lname { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.adv-lname b { font: 600 18px/1.1 var(--display); }
+.adv-gain { font: 700 22px/1 var(--display); color: var(--accent); text-align: right; font-variant-numeric: tabular-nums; }
+.adv-gain small { display: block; font: 600 11px/1.2 var(--display); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.adv-body { display: flex; flex-direction: column; gap: 12px; padding: 0 14px 14px; }
+.adv-group { display: flex; flex-direction: column; }
+.adv-ghead, .adv-player { display: grid; grid-template-columns: 1fr 3.4em 5em; align-items: center; gap: 8px; }
+.adv-ghead { padding-bottom: 6px; border-bottom: 1px solid var(--line); font: 600 13px/1 var(--display); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.adv-ghead b { color: var(--ink); font-weight: 700; }
+.adv-hint { text-transform: none; letter-spacing: .02em; font-weight: 500; }
+.adv-colhead { text-align: right; }
+.adv-player { padding: 9px 0; border-bottom: 1px solid var(--line); }
+.adv-player:last-child { border-bottom: 0; }
+.adv-info { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.adv-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.adv-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.adv-tags:empty { display: none; }
+.adv-proj { font: 600 18px/1 var(--display); text-align: right; font-variant-numeric: tabular-nums; }
+.adv-act { text-align: right; }
+.adv-open { font-size: 13px; align-self: flex-start; }
 .advice.quiet { padding: 10px 16px; }
 .ignore { font: 600 12px/1 var(--display); letter-spacing: .07em; padding: 5px 9px 4px; border-radius: 999px; background: transparent; color: var(--muted); border: 1px solid var(--line); }
 .ignore:hover { color: var(--ink); border-color: var(--muted); }
 button.linkish { background: none; border: 0; padding: 0; font: inherit; text-transform: none; letter-spacing: 0; color: var(--accent); font-weight: 600; text-decoration: underline; cursor: pointer; }
-.advice-move { grid-template-columns: 5em 1fr; }
 td.who .ignore { margin-left: auto; }
 .ww-hidden { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border-top: 1px solid var(--line); padding-top: 12px; }
 button.chip.unhide { border: 0; cursor: pointer; font: 13px/1.3 var(--body); color: var(--ink); text-transform: none; letter-spacing: 0; }
@@ -606,6 +623,18 @@ function setIgnored(L, pid, on) {
 }
 function clearIgnored() { store.set(IGNORE_KEY, JSON.stringify({ week: `${S.season}-${S.week}`, keys: [] })); renderAdvice(); }
 
+// Which leagues' suggestions you've folded closed. Remembered until you open them again.
+const ADV_CLOSED_KEY = "rr.adviceClosed";
+function advClosed() { try { return new Set(JSON.parse(store.get(ADV_CLOSED_KEY) || "[]")); } catch { return new Set(); } }
+function setAdvOpen(id, open) {
+  const set = advClosed();
+  if (open) set.delete(id); else set.add(id);
+  store.set(ADV_CLOSED_KEY, JSON.stringify([...set]));
+}
+function setAllAdvOpen(open) {
+  for (const d of document.querySelectorAll("details.adv-league")) { setAdvOpen(d.dataset.league, open); d.open = open; }
+}
+
 function renderAdvice() {
   const box = $("advice"); box.replaceChildren();
   if (!S || !S.proj) return;
@@ -617,27 +646,45 @@ function renderAdvice() {
     if (restore) box.append(h("div", { class: "advice quiet" }, restore));
     return;
   }
-  const who = (L, x, benched) => h("span", { class: "advice-player" },
-    h("span", { class: "advice-info" }, nameBtn(x.pid), h("span", { class: "pill proj" }, `${x.proj.toFixed(1)} proj`),
-      x.role === "ir" ? h("span", { class: "pill ir" }, "IR slot") : x.role === "taxi" ? h("span", { class: "pill taxi" }, "Taxi") : null,
-      statusPills(x.pid)),
-    benched ? h("button", { type: "button", class: "ignore", title: "Don't suggest starting this player this week", onclick: () => setIgnored(L, x.pid, true) }, "Ignore") : null);
+  const closed = advClosed();
+  // One player: name, position/team and labels on the left; projection and Ignore in fixed columns on the right.
+  const row = (L, x, benched) => {
+    const p = P(x.pid);
+    return h("div", { class: "adv-player" },
+      h("div", { class: "adv-info" },
+        h("div", { class: "adv-name" }, nameBtn(x.pid), h("span", { class: "p-sub" }, [p.p, p.t].filter(Boolean).join(" · "))),
+        h("div", { class: "adv-tags" }, x.role === "ir" ? h("span", { class: "pill ir" }, "IR slot") : x.role === "taxi" ? h("span", { class: "pill taxi" }, "Taxi") : null, statusPills(x.pid))),
+      h("div", { class: "adv-proj" }, x.proj.toFixed(1)),
+      h("div", { class: "adv-act" }, benched ? h("button", { type: "button", class: "ignore", title: "Don't suggest starting this player this week", onclick: () => setIgnored(L, x.pid, true) }, "Ignore") : null));
+  };
+  const group = (label, hint, list) => h("div", { class: "adv-group" },
+    h("div", { class: "adv-ghead" }, h("span", {}, h("b", {}, label), " ", h("span", { class: "adv-hint" }, hint)), h("span", { class: "adv-colhead" }, "Proj"), h("span", {})),
+    list);
   const mixed = S.leagues.some((L) => L.platform !== "sleeper");
   box.append(h("div", { class: "advice" },
-    h("div", { class: "alert-head" }, h("span", { class: "alert-num" }, items.length),
-      h("h2", {}, items.length === 1 ? "League where a lineup change could help" : "Leagues where a lineup change could help")),
-    h("div", { class: "alert-list" }, items.map(({ L, a }) => {
+    h("div", { class: "adv-top" },
+      h("div", { class: "alert-head" }, h("span", { class: "alert-num" }, items.length),
+        h("h2", {}, items.length === 1 ? "League where a lineup change could help" : "Leagues where a lineup change could help")),
+      items.length > 1 ? h("div", { class: "ww-fold" },
+        h("button", { type: "button", class: "ghost", id: "advCollapse", onclick: () => setAllAdvOpen(false) }, "Collapse all"),
+        h("button", { type: "button", class: "ghost", id: "advExpand", onclick: () => setAllAdvOpen(true) }, "Expand all")) : null),
+    items.map(({ L, a }) => {
       const extra = a.ins.length - a.outs.length;
       const notes = [a.ins.some((x) => x.role === "ir") ? "move IR players to your bench first" : "", a.ins.some((x) => x.role === "taxi") ? "promote taxi players first" : ""].filter(Boolean);
-      return h("div", { class: "advice-row" },
-        h("div", { class: "advice-league" }, srcTag(L), h("b", {}, L.name), h("span", { class: "p-sub" }, `+${a.gain.toFixed(1)} projected`),
-          h("a", { href: L.url, target: "_blank", rel: "noopener" }, "Open in " + PLATFORM[L.platform])),
-        h("div", { class: "p-sub" }, a.outs.length ? "Consider replacing these starters with these bench players:" : "Consider starting these bench players:"),
-        a.outs.length ? h("div", { class: "advice-move" }, h("span", { class: "advice-verb" }, "Starting"), h("div", { class: "advice-list" }, a.outs.map((x) => who(L, x, false)))) : null,
-        h("div", { class: "advice-move" }, h("span", { class: "advice-verb" }, "Bench"), h("div", { class: "advice-list" }, a.ins.map((x) => who(L, x, true)))),
-        extra > 0 ? h("div", { class: "p-sub" }, `Fills ${extra === 1 ? "an empty spot" : extra + " empty spots"}.`) : null,
-        notes.length ? h("div", { class: "p-sub" }, "To do this, " + notes.join(" and ") + ".") : null);
-    })),
+      const counts = [a.outs.length ? `${a.outs.length} to sit` : "", `${a.ins.length} to start`].filter(Boolean).join(" · ");
+      const d = h("details", { class: "adv-league", "data-league": L.id, open: closed.has(L.id) ? null : "" },
+        h("summary", {},
+          h("span", { class: "adv-title" }, h("span", { class: "adv-lname" }, srcTag(L), h("b", {}, L.name)), h("span", { class: "p-sub" }, counts)),
+          h("span", { class: "adv-gain" }, `+${a.gain.toFixed(1)}`, h("small", {}, "proj pts"))),
+        h("div", { class: "adv-body" },
+          a.outs.length ? group("Starting", "· could sit", a.outs.map((x) => row(L, x, false))) : null,
+          group("Bench", "· could start", a.ins.map((x) => row(L, x, true))),
+          extra > 0 ? h("div", { class: "p-sub" }, `Also fills ${extra === 1 ? "an empty spot" : extra + " empty spots"}.`) : null,
+          notes.length ? h("div", { class: "p-sub" }, "To do this, " + notes.join(" and ") + ".") : null,
+          h("a", { class: "adv-open", href: L.url, target: "_blank", rel: "noopener" }, "Open in " + PLATFORM[L.platform])));
+      d.addEventListener("toggle", () => setAdvOpen(L.id, d.open));
+      return d;
+    }),
     restore,
     h("div", { class: "p-sub" }, `Based on Sleeper's Week ${S.week} projections, scored with your league's settings` +
       (mixed ? " on Sleeper and with half a point per catch on Yahoo and ESPN" : "") +
