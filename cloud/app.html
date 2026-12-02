@@ -137,7 +137,17 @@ td button.p-name { font-size: 17px; }
 .ww-controls input { width: 5.5em; }
 .ww-league { display: flex; flex-direction: column; gap: 12px; }
 .ww-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ww-pos { font: 600 16px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 6px 0 -4px; }
+.ww-pos { font: 600 17px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
+.ww-sec { border-top: 1px solid var(--line); }
+.ww-sec > summary { list-style: none; display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 12px 0; border-radius: 6px; }
+.ww-sec > summary::-webkit-details-marker { display: none; }
+.ww-sec > summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin: 0 4px 3px 2px; }
+.ww-sec:not([open]) > summary::before { transform: rotate(-45deg); margin-bottom: 0; }
+.ww-sec > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ww-sec[open] > summary { padding-bottom: 8px; }
+.ww-sec[open] { padding-bottom: 12px; }
+.ww-fold { display: flex; gap: 6px; padding-bottom: 2px; }
+.ww-fold button { padding: 8px 10px; font-size: 13px; }
 td.rank { color: var(--muted); width: 1%; padding-right: 0; }
 td.avg { font: 600 17px/1 var(--display); }
 td.who { white-space: normal; min-width: 9em; }
@@ -194,6 +204,7 @@ td.games { color: var(--muted); font-size: 13px; }
       <label for="wwN">Show top<input type="number" id="wwN" min="1" max="25" value="5" inputmode="numeric"></label>
       <label for="wwX">Average of last<input type="number" id="wwX" min="1" max="17" value="3" inputmode="numeric"><span>games</span></label>
       <label class="ww-check" for="wwMine"><input type="checkbox" id="wwMine">Compare with my players</label>
+      <div class="ww-fold"><button type="button" class="ghost" id="wwCollapse">Collapse all</button><button type="button" class="ghost" id="wwExpand">Expand all</button></div>
     </div>
     <div class="status" id="wwStatus" role="status"></div>
     <div id="wwOut"></div>
@@ -721,15 +732,32 @@ function rankLeague(det, N, X, L, compare) {
   return { positions, byPos };
 }
 
+const wwClosed = new Set((() => { try { return JSON.parse(store.get("rr.wwClosed") || "[]"); } catch { return []; } })());
+function setPosOpen(pos, open) {
+  if (open) wwClosed.delete(pos); else wwClosed.add(pos);
+  store.set("rr.wwClosed", JSON.stringify([...wwClosed]));
+  for (const d of document.querySelectorAll("details.ww-sec")) if (d.dataset.pos === pos && d.open !== open) d.open = open;
+}
+function setAllOpen(open) {
+  const all = new Set([...document.querySelectorAll("details.ww-sec")].map((d) => d.dataset.pos));
+  for (const pos of all) setPosOpen(pos, open);
+}
+
 function leagueBlock(L, det, err, N, X, compare) {
   const card = h("div", { class: "card ww-league" }, h("div", { class: "ww-head" }, srcTag(L), h("h2", {}, L.name)));
   if (err) { card.append(h("div", { class: "status err" }, err)); return card; }
   card.append(h("div", { class: "p-sub" }, det.note + (L.platform === "sleeper" ? " Waiver status is based on recent drops." : "")));
   const { positions, byPos } = rankLeague(det, N, X, L, compare);
   for (const pos of positions) {
-    card.append(h("div", { class: "ww-pos" }, pos));
-    if (!byPos[pos].length) { card.append(h("div", { class: "p-sub" }, "No available players with games played.")); continue; }
-    card.append(h("div", { class: "tbl-wrap" }, h("table", {},
+    // Each position folds open and closed; the choice applies to that position in every league and is remembered.
+    const avail = byPos[pos].filter((r) => !r.mine).length, mine = byPos[pos].length - avail;
+    const sec = h("details", { class: "ww-sec", "data-pos": pos, open: wwClosed.has(pos) ? null : "" },
+      h("summary", {}, h("span", { class: "ww-pos" }, pos),
+        h("span", { class: "p-sub" }, (avail ? `${avail} available` : "none available") + (mine ? ` · ${mine} yours` : ""))));
+    sec.addEventListener("toggle", () => { if (sec.open === wwClosed.has(pos)) setPosOpen(pos, sec.open); });
+    card.append(sec);
+    if (!byPos[pos].length) { sec.append(h("div", { class: "p-sub" }, "No available players with games played.")); continue; }
+    sec.append(h("div", { class: "tbl-wrap" }, h("table", {},
       h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", {}, "Player"), h("th", { class: "num" }, `Avg (${X})`), h("th", {}, "Recent games, newest first"))),
       h("tbody", {}, (() => { let rank = 0; return byPos[pos].map((r) => {
         const p = P(r.pid), wv = det.waivers.has(r.pid);
@@ -817,6 +845,8 @@ for (const id of ["wwN", "wwX"]) { const v = store.get("rr." + id); if (v) $(id)
 $("wwLeague").addEventListener("change", renderWaivers);
 $("wwMine").checked = store.get("rr.wwMine") === "1";
 $("wwMine").addEventListener("change", renderWaivers);
+$("wwCollapse").addEventListener("click", () => setAllOpen(false));
+$("wwExpand").addEventListener("click", () => setAllOpen(true));
 selectTab(["lookup", "injuries", "exposure", "waivers"].includes(store.get("rr.tab")) ? store.get("rr.tab") : "lookup");
 const saved = store.get("rr.username");
 if (saved) $("username").value = saved;
