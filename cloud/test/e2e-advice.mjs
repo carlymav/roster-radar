@@ -64,5 +64,13 @@ console.log("after ignoring Bench Qb -> Bench:", await sec("Bench"), "| open:", 
 await pg.click(".advice .linkish"); await pg.waitForTimeout(100);
 console.log("after restore -> Bench:", await sec("Bench"));
 if (SHOTS) { await pg.setViewportSize({ width: 375, height: 1000 }); await pg.screenshot({ path: SHOTS + "/advice3.png", fullPage: true }); }
+// Same order in both lists, and side-by-side pairs on a laptop-width screen
+const pos = (sel) => pg.$$eval(sel, (rows) => rows.map((r) => r.querySelector(".p-sub").textContent.split(" · ")[0]).join(","));
+console.log("phone: Starting positions:", await pos(".adv-league:first-of-type .adv-stack .adv-group:nth-child(1) .adv-player"), "| Bench positions:", await pos(".adv-league:first-of-type .adv-stack .adv-group:nth-child(2) .adv-player"));
+console.log("phone shows stacked lists:", await pg.isVisible(".adv-stack"), "| pairs visible:", await pg.isVisible(".adv-pairs"));
+await pg.setViewportSize({ width: 1100, height: 900 });
+console.log("laptop shows pairs:", await pg.isVisible(".adv-pairs"), "| stacked visible:", await pg.isVisible(".adv-stack"));
+console.log("laptop pairs:", await pg.$$eval(".adv-league:first-of-type .adv-pairs", (ps) => { const kids = [...ps[0].children].slice(3); const out = []; for (let i = 0; i < kids.length; i += 3) out.push(kids[i].innerText.split("\n")[0] + " -> " + kids[i + 2].innerText.split("\n")[0]); return out; }));
+if (SHOTS) await pg.screenshot({ path: SHOTS + "/advice-laptop.png", fullPage: true });
 console.log("errors:", errs);
 await b.close();

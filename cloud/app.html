@@ -140,6 +140,18 @@ button.p-name:hover { color: var(--accent); }
 .adv-colhead { text-align: right; }
 .adv-player { padding: 9px 0; border-bottom: 1px solid var(--line); }
 .adv-player:last-child { border-bottom: 0; }
+/* Side by side on laptop-width screens: each starter next to the bench player who'd replace them. */
+.adv-pairs { display: none; }
+@media (min-width: 700px) {
+  .adv-stack { display: none; }
+  .adv-pairs { display: grid; grid-template-columns: minmax(0, 1fr) 3.2em minmax(0, 1fr); align-items: stretch; column-gap: 10px; }
+  .adv-pairs > .adv-player { border-bottom: 1px solid var(--line); }
+  .adv-pairs > .adv-player:nth-last-child(-n+3) { border-bottom: 0; }
+  .adv-pairs > .adv-ph { border-bottom: 1px solid var(--line); }
+  .adv-arrow { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--accent); font: 700 18px/1 var(--display); }
+  .adv-slot { font: 600 11px/1 var(--display); letter-spacing: .06em; color: var(--muted); }
+  .adv-empty { display: flex; align-items: center; }
+}
 .adv-info { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .adv-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .adv-tags { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -612,7 +624,28 @@ function lineupAdvice(L) {
   if (gain < MIN_GAIN) return null;
   const ins = [...opt].filter((p) => !cur.has(p)).sort((a, b) => proj.get(b) - proj.get(a)).map((pid) => ({ pid, proj: proj.get(pid), role: role.get(pid) }));
   const outs = [...cur].filter((p) => !opt.has(p)).sort((a, b) => proj.get(a) - proj.get(b)).map((pid) => ({ pid, proj: proj.get(pid) }));
-  return ins.length ? { ins, outs, gain } : null;
+  if (!ins.length) return null;
+  // Pair each change by lineup slot, in lineup order. Start at a slot whose starter sits (or that's empty) and follow
+  // the chain: if a current starter slides into that slot, look at the slot they left, until a bench player comes in.
+  const info = (pid) => ({ pid, proj: proj.get(pid), role: role.get(pid) });
+  const label = (slot) => SLOT_LABEL[slot] || slot;
+  const fromSlot = new Map(slots.map((s, i) => [s.cur, i]).filter(([pid]) => pid));
+  const pairs = [];
+  slots.forEach((s, i) => {
+    if (s.cur && opt.has(s.cur)) return;      // this starter stays in the lineup
+    if (!s.cur && !best[i]) return;           // empty, and nobody to fill it
+    const moves = [];
+    let j = i, pin = null;
+    for (let guard = 0; guard < slots.length; guard++) {
+      const nw = best[j];
+      if (!nw) break;
+      if (!cur.has(nw)) { pin = nw; break; }  // a bench player comes in here
+      moves.push({ pid: nw, to: label(slots[j].slot) });
+      j = fromSlot.get(nw);
+    }
+    pairs.push({ slot: label(s.slot), out: s.cur ? info(s.cur) : null, in: pin ? info(pin) : null, moves });
+  });
+  return { ins: pairs.map((p) => p.in).filter(Boolean), outs: pairs.map((p) => p.out).filter(Boolean), pairs, gain };
 }
 
 // Bench players you've decided not to start despite a suggestion. Remembered for the current week only.
@@ -688,9 +721,19 @@ function renderAdvice() {
           h("span", { class: "adv-title" }, h("span", { class: "adv-lname" }, srcTag(L), h("b", {}, L.name)), h("span", { class: "p-sub" }, counts)),
           h("span", { class: "adv-gain" }, `+${a.gain.toFixed(1)}`, h("small", {}, "proj pts"))),
         h("div", { class: "adv-body" },
-          a.outs.length ? group("Starting", "· could sit", a.outs.map((x) => row(L, x, false))) : null,
-          group("Bench", "· could start", a.ins.map((x) => row(L, x, true))),
+          h("div", { class: "adv-stack" },
+            a.outs.length ? group("Starting", "· could sit", a.outs.map((x) => row(L, x, false))) : null,
+            group("Bench", "· could start", a.ins.map((x) => row(L, x, true)))),
+          h("div", { class: "adv-pairs" },
+            h("div", { class: "adv-ghead" }, h("span", {}, h("b", {}, "Starting"), " ", h("span", { class: "adv-hint" }, "· could sit")), h("span", { class: "adv-colhead" }, "Proj"), h("span", {})),
+            h("div", { class: "adv-ph" }),
+            h("div", { class: "adv-ghead" }, h("span", {}, h("b", {}, "Bench"), " ", h("span", { class: "adv-hint" }, "· could start")), h("span", { class: "adv-colhead" }, "Proj"), h("span", {})),
+            a.pairs.flatMap((pr) => [
+              pr.out ? row(L, pr.out, false) : h("div", { class: "adv-player adv-empty" }, h("span", { class: "p-sub" }, "Empty spot")),
+              h("div", { class: "adv-arrow" }, h("span", { class: "adv-slot" }, pr.slot), h("span", { "aria-hidden": "true" }, "→")),
+              pr.in ? row(L, pr.in, true) : h("div", { class: "adv-player adv-empty" }, h("span", { class: "p-sub" }, "Leave empty"))])),
           extra > 0 ? h("div", { class: "p-sub" }, `Also fills ${extra === 1 ? "an empty spot" : extra + " empty spots"}.`) : null,
+          (() => { const mv = a.pairs.flatMap((pr) => pr.moves); return mv.length ? h("div", { class: "p-sub" }, "Also move " + mv.map((m) => `${P(m.pid).n} to ${m.to}`).join(", ") + ".") : null; })(),
           notes.length ? h("div", { class: "p-sub" }, "To do this, " + notes.join(" and ") + ".") : null,
           h("a", { class: "adv-open", href: L.url, target: "_blank", rel: "noopener" }, "Open in " + PLATFORM[L.platform])));
       d.addEventListener("toggle", () => setAdvOpen(L.id, d.open));
