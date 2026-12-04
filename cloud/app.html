@@ -82,7 +82,14 @@ button:disabled { opacity: .55; cursor: progress; }
 .alert.fold > summary::after { content: ""; margin-left: auto; flex: none; width: 9px; height: 9px; border-right: 2px solid var(--danger); border-bottom: 2px solid var(--danger); transform: rotate(45deg); margin-bottom: 4px; }
 .alert.fold:not([open]) > summary::after { transform: rotate(-45deg); margin-bottom: 0; }
 .alert.fold > summary:focus-visible { outline: 2px solid var(--danger); outline-offset: 3px; }
-.alert.fold > .alert-list { margin-top: 10px; }
+.alert.fold > .alert-list, .alert.fold > .alert-ok { margin-top: 10px; }
+.alert.fold > .alert-list:empty { display: none; }
+.alert.clear.fold > summary::after { border-color: var(--accent); }
+.alert.clear.fold > summary:focus-visible { outline-color: var(--accent); }
+.alert-watch { font: 600 15px/1 var(--display); letter-spacing: .04em; text-transform: uppercase; color: var(--warn); }
+.alert-sub { font: 600 13px/1 var(--display); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.alert-q { border-top: 1px solid var(--line); padding-top: 10px; }
+.alert.clear .alert-q:first-of-type { border-top: 0; padding-top: 0; }
 .alert-num { font: 700 34px/1 var(--display); color: var(--danger); font-variant-numeric: tabular-nums; }
 .alert.clear .alert-num { color: var(--accent); }
 .alert-list { display: flex; flex-direction: column; gap: 6px; }
@@ -554,23 +561,32 @@ function renderAlert() {
   hits.sort((a, b) => b.w - a.w || b.starting.length - a.starting.length);
   const empties = S.leagues.filter((L) => !L.bestBall && L.empty.length);
   const spots = hits.reduce((n, x) => n + x.starting.length, 0) + empties.reduce((n, L) => n + L.empty.length, 0);
-  if (!spots) {
-    box.append(h("div", { class: "alert clear" }, h("div", { class: "alert-head" },
-      h("span", { class: "alert-num" }, "0"), h("h2", {}, "Lineup spots that need attention"))));
-    return;
+  // Questionable starters: usually play, so they're listed to watch but not counted as problems.
+  const watch = [];
+  for (const [pid, uses] of S.mineIdx) {
+    if (worst(pid) !== 1) continue;
+    const starting = uses.filter((u) => u.role === "start" && !u.league.bestBall);
+    if (starting.length) watch.push({ pid, starting });
   }
+  watch.sort((a, b) => b.starting.length - a.starting.length || P(a.pid).n.localeCompare(P(b.pid).n));
   const where = (u) => `${u.league.name} (${appLabel(u.league)})`;
   // The box folds closed. It stays closed until the list of problems changes, then opens again by itself.
-  const signature = hits.map((x) => x.pid + ":" + x.starting.map((u) => u.league.id).join(",")).concat(empties.map((L) => L.id + ":" + L.empty.join(","))).sort().join("|");
-  const d = h("details", { class: "alert fold", open: store.get("rr.alertClosed") === signature ? null : "" },
+  const signature = "v1:" + hits.map((x) => x.pid + ":" + x.starting.map((u) => u.league.id).join(",")).concat(empties.map((L) => L.id + ":" + L.empty.join(","))).concat(watch.map((x) => "q:" + x.pid + ":" + x.starting.map((u) => u.league.id).join(","))).sort().join("|");
+  const d = h("details", { class: "alert fold" + (spots ? "" : " clear"), open: store.get("rr.alertClosed") === signature ? null : "" },
     h("summary", {}, h("div", { class: "alert-head" }, h("span", { class: "alert-num" }, spots),
-      h("h2", {}, spots === 1 ? "Lineup spot needs attention" : "Lineup spots need attention"))),
+      h("h2", {}, spots === 1 ? "Lineup spot needs attention" : "Lineup spots need attention"),
+      watch.length ? h("span", { class: "alert-watch" }, `· ${watch.length} questionable`) : null)),
+    !spots && !watch.length ? h("div", { class: "p-sub alert-ok" }, "Every starter in your leagues is healthy and has a game this week.") : null,
+    !spots && watch.length ? h("div", { class: "p-sub alert-ok" }, "No starters are out, on bye or missing.") : null,
     h("div", { class: "alert-list" },
       hits.map((x) => h("div", { class: "alert-row" }, nameBtn(x.pid), statusPills(x.pid),
         h("span", { class: "p-sub" }, "starting in " + x.starting.map(where).join(", ")))),
       empties.map((L) => h("div", { class: "alert-row" }, h("span", { class: "p-name" }, L.empty.length === 1 ? "Empty spot" : `${L.empty.length} empty spots`),
         h("span", { class: "pill sev-high" }, L.empty.join(", ")),
-        h("span", { class: "p-sub" }, `in ${L.name} (${appLabel(L)}) · `), h("a", { href: L.url, target: "_blank", rel: "noopener", class: "alert-link" }, "Open in " + PLATFORM[L.platform])))));
+        h("span", { class: "p-sub" }, `in ${L.name} (${appLabel(L)}) · `), h("a", { href: L.url, target: "_blank", rel: "noopener", class: "alert-link" }, "Open in " + PLATFORM[L.platform])))),
+    watch.length ? h("div", { class: "alert-list alert-q" }, h("div", { class: "alert-sub" }, "Questionable starters to watch"),
+      watch.map((x) => h("div", { class: "alert-row" }, nameBtn(x.pid), statusPills(x.pid),
+        h("span", { class: "p-sub" }, "starting in " + x.starting.map(where).join(", "))))) : null);
   d.addEventListener("toggle", () => store.set("rr.alertClosed", d.open ? "" : signature));
   box.append(d);
 }
