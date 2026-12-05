@@ -174,6 +174,7 @@ td.who .ignore { margin-left: auto; }
 .ww-hidden { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border-top: 1px solid var(--line); padding-top: 12px; }
 button.chip.unhide { border: 0; cursor: pointer; font: 13px/1.3 var(--body); color: var(--ink); text-transform: none; letter-spacing: 0; }
 button.chip.unhide:hover { background: var(--line); }
+.pill.rookie { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
 .pill.proj { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
 .alert-link { color: var(--danger); font-size: 13px; font-weight: 600; }
 .pill.sev-mid { background: var(--warn-soft); color: var(--warn); }
@@ -272,6 +273,7 @@ td.games { color: var(--muted); font-size: 13px; }
       <label for="wwN">Show top<input type="number" id="wwN" min="1" max="25" value="5" inputmode="numeric"></label>
       <label for="wwX">Average of last<input type="number" id="wwX" min="1" max="17" value="3" inputmode="numeric"><span>games</span></label>
       <label class="ww-check" for="wwMine"><input type="checkbox" id="wwMine">Compare with my players</label>
+      <label class="ww-check" for="wwRook"><input type="checkbox" id="wwRook">Rookies only</label>
       <div class="ww-fold"><button type="button" class="ghost" id="wwCollapse">Collapse all</button><button type="button" class="ghost" id="wwExpand">Expand all</button></div>
     </div>
     <div class="status" id="wwStatus" role="status"></div>
@@ -283,7 +285,7 @@ td.games { color: var(--muted); font-size: 13px; }
 "use strict";
 const SERVER_ENABLED = false; // false in the Sleeper-only (GitHub Pages) build
 const API = "https://api.sleeper.app/v1";
-const PLAYERS_KEY = "rr.players5";
+const PLAYERS_KEY = "rr.players6";
 const PLAYERS_MAX_AGE = 6 * 3600 * 1000; // Sleeper asks apps not to pull the full player list too often
 const SEVERITY = { Out: 3, IR: 3, PUP: 3, Sus: 3, COV: 3, NA: 3, DNR: 3, Doubtful: 2, Questionable: 1 };
 const SLOT_LABEL = { SUPER_FLEX: "SF", FLEX: "FLEX", REC_FLEX: "W/T", WRRB_FLEX: "W/R", IDP_FLEX: "IDP" };
@@ -333,6 +335,7 @@ async function loadPlayers(force) {
     const d = { n: name, p: p.position || "", t: p.team || "FA", s: p.injury_status || "", b: p.injury_body_part || "" };
     if (Array.isArray(p.fantasy_positions) && p.fantasy_positions.some((x) => x !== d.p)) d.f = p.fantasy_positions;
     if (p.status && p.status !== "Active") d.a = p.status; // e.g. "Inactive", "Injured Reserve"
+    if (p.years_exp === 0) d.r = 1; // rookie
     if (p.yahoo_id) d.y = String(p.yahoo_id);
     if (p.espn_id) d.e = String(p.espn_id);
     data[id] = d;
@@ -983,7 +986,7 @@ function wwSections(positions, slots) {
   return out;
 }
 
-function rankLeague(det, N, X, L, compare) {
+function rankLeague(det, N, X, L, compare, rookies) {
   const hidden = new Set(wwHidden(L));
   // Positions come from the league's starting lineup slots. If those aren't known, fall back to the positions people roster.
   const positions = det.positions && det.positions.length ? det.positions
@@ -991,7 +994,7 @@ function rankLeague(det, N, X, L, compare) {
   const games = new Map();
   for (const { week, data } of WW.weeks) {
     for (const [pid, st] of Object.entries(data)) {
-      if (det.rostered.has(pid) || hidden.has(pid)) continue;
+      if (det.rostered.has(pid) || hidden.has(pid) || (rookies && !(S.players[pid] || {}).r)) continue;
       const p = S.players[pid];
       if (!p || !p.t || p.t === "FA" || !cposAll(p).some((g) => positions.includes(g))) continue;
       const arr = games.get(pid) || [];
@@ -1044,11 +1047,11 @@ function setWwHidden(L, pid, on) {
   renderWaivers();
 }
 
-function leagueBlock(L, det, err, N, X, compare) {
+function leagueBlock(L, det, err, N, X, compare, rookies) {
   const card = h("div", { class: "card ww-league" }, h("div", { class: "ww-head" }, srcTag(L), h("h2", {}, L.name)));
   if (err) { card.append(h("div", { class: "status err" }, err)); return card; }
   card.append(h("div", { class: "p-sub" }, det.note + (L.platform === "sleeper" ? " Waiver status is based on recent drops." : "")));
-  const { sections, byPos } = rankLeague(det, N, X, L, compare);
+  const { sections, byPos } = rankLeague(det, N, X, L, compare, rookies);
   for (const { key: pos, label, sub } of sections) {
     // Each position folds open and closed; the choice applies to that position in every league and is remembered.
     const avail = byPos[pos].filter((r) => !r.mine).length, mine = byPos[pos].length - avail;
@@ -1057,7 +1060,7 @@ function leagueBlock(L, det, err, N, X, compare) {
         h("span", { class: "p-sub" }, (avail ? `${avail} available` : "none available") + (mine ? ` · ${mine} yours` : ""))));
     sec.addEventListener("toggle", () => { if (sec.open === wwClosed.has(pos)) setPosOpen(pos, sec.open); });
     card.append(sec);
-    if (!byPos[pos].length) { sec.append(h("div", { class: "p-sub" }, "No available players with games played.")); continue; }
+    if (!byPos[pos].length) { sec.append(h("div", { class: "p-sub" }, rookies ? "No available rookies with games played." : "No available players with games played.")); continue; }
     sec.append(h("div", { class: "tbl-wrap" }, h("table", {},
       h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", {}, "Player"), h("th", { class: "num" }, `Avg (${X})`), h("th", {}, "Recent games, newest first"))),
       h("tbody", {}, (() => { let rank = 0; return byPos[pos].map((r) => {
@@ -1071,7 +1074,7 @@ function leagueBlock(L, det, err, N, X, compare) {
         return h("tr", { class: r.mine ? "mine" : null },
           h("td", { class: "rank num" }, r.mine ? "" : ++rank),
           h("td", { class: "who" }, h("div", {}, nameBtn(r.pid), " ", h("span", { class: "p-sub" }, [p.t, cposAll(S.players[r.pid] || S.extra[r.pid]).length > 1 ? cposAll(S.players[r.pid] || S.extra[r.pid]).join("/") : ""].filter(Boolean).join(" · "))),
-            h("div", { class: "tags" }, tags, statusPills(r.pid), ignore)),
+            h("div", { class: "tags" }, tags, p.r ? h("span", { class: "pill rookie" }, "Rookie") : null, statusPills(r.pid), ignore)),
           h("td", { class: "num avg" }, r.avg == null ? "—" : r.avg.toFixed(1)),
           h("td", { class: "games" }, games));
       }); })()))));
@@ -1095,7 +1098,7 @@ async function renderWaivers() {
   if (!S || !S.leagues.length) { out.replaceChildren(); st("Load your teams first."); return; }
   if (!WW || WW.key !== S.loadedAt) WW = { key: S.loadedAt, weeks: null, details: new Map() };
   const N = clamp($("wwN").value, 1, 25, 5), X = clamp($("wwX").value, 1, 17, 3);
-  store.set("rr.wwN", N); store.set("rr.wwX", X); store.set("rr.wwMine", $("wwMine").checked ? "1" : "0"); store.set("rr.wwLeague", $("wwLeague").value);
+  store.set("rr.wwN", N); store.set("rr.wwX", X); store.set("rr.wwMine", $("wwMine").checked ? "1" : "0"); store.set("rr.wwRook", $("wwRook").checked ? "1" : "0"); store.set("rr.wwLeague", $("wwLeague").value);
   const sel = $("wwLeague").value;
   const leagues = sel === "*" ? S.leagues : S.leagues.filter((L) => L.id === sel);
   const run = ++wwRun;
@@ -1107,9 +1110,10 @@ async function renderWaivers() {
     st("Checking who's available in each league…");
     const res = await Promise.all(leagues.map((L) => leagueDetail(L).then((d) => ({ L, d }), (e) => ({ L, err: e.message }))));
     if (run !== wwRun) return;
-    const compare = $("wwMine").checked;
-    out.replaceChildren(...res.map((x) => leagueBlock(x.L, x.d, x.err, N, X, compare)));
-    st(`Ranked by average points over each player's last ${X} game${X === 1 ? "" : "s"} played (bye weeks and missed games are skipped). Stats from ${S.season} weeks 1–${weeks[0].week}.`);
+    // Rookies only: available lists show rookies, and all of your own players are shown for comparison.
+    const rookies = $("wwRook").checked, compare = $("wwMine").checked || rookies;
+    out.replaceChildren(...res.map((x) => leagueBlock(x.L, x.d, x.err, N, X, compare, rookies)));
+    st((rookies ? "Showing available rookies only, with all of your players for comparison. " : "") + `Ranked by average points over each player's last ${X} game${X === 1 ? "" : "s"} played (bye weeks and missed games are skipped). Stats from ${S.season} weeks 1–${weeks[0].week}.`);
   } catch (e) {
     if (run === wwRun) st("Couldn't download weekly stats from Sleeper. Try again in a minute.", true);
   }
@@ -1152,6 +1156,8 @@ for (const id of ["wwN", "wwX"]) { const v = store.get("rr." + id); if (v) $(id)
 $("wwLeague").addEventListener("change", renderWaivers);
 $("wwMine").checked = store.get("rr.wwMine") === "1";
 $("wwMine").addEventListener("change", renderWaivers);
+$("wwRook").checked = store.get("rr.wwRook") === "1";
+$("wwRook").addEventListener("change", renderWaivers);
 $("wwCollapse").addEventListener("click", () => setAllOpen(false));
 $("wwExpand").addEventListener("click", () => setAllOpen(true));
 selectTab(["lookup", "injuries", "exposure", "waivers"].includes(store.get("rr.tab")) ? store.get("rr.tab") : "lookup");
