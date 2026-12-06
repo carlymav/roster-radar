@@ -114,6 +114,9 @@ button.p-name:hover { color: var(--accent); }
 .row .lg { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .row a { color: var(--accent); font-size: 13px; text-decoration: none; font-weight: 500; }
 .row a:hover { text-decoration: underline; }
+.alert-leagues { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; flex-basis: 100%; }
+.lref { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
+.lref-name { color: var(--ink); }
 .src-tags { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
 .src.kind { color: var(--accent); border-color: var(--accent); }
 .src.kind-redraft { color: var(--muted); border-color: var(--muted); }
@@ -551,6 +554,8 @@ function rolePill(u) {
 // "Sleeper · Dynasty"-style label. The type is left off when the app can't tell (e.g. Yahoo).
 const srcTag = (L) => h("span", { class: "src-tags" }, h("span", { class: "src" }, PLATFORM[L.platform]),
   L.kind ? h("span", { class: "src kind kind-" + L.kind.toLowerCase() }, L.kind) : null);
+// A league named with its tags: [SLEEPER] [DYNASTY] League name
+const leagueRef = (L) => h("span", { class: "lref" }, srcTag(L), h("span", { class: "lref-name" }, L.name));
 const appLabel = (L) => PLATFORM[L.platform] + (L.kind ? " " + L.kind.toLowerCase() : "");
 function nameBtn(pid) { return h("button", { class: "p-name", type: "button", onclick: () => showPlayer(pid, true) }, P(pid).n); }
 function sub(p) { return h("span", { class: "p-sub" }, [p.p, p.t].filter(Boolean).join(" · ")); }
@@ -599,7 +604,6 @@ function renderAlert() {
     if (starting.length) watch.push({ pid, starting });
   }
   watch.sort((a, b) => b.starting.length - a.starting.length || P(a.pid).n.localeCompare(P(b.pid).n));
-  const where = (u) => `${u.league.name} (${appLabel(u.league)})`;
   // The box folds closed. It stays closed until the list of problems changes, then opens again by itself.
   const signature = "v1:" + hits.map((x) => x.pid + ":" + x.starting.map((u) => u.league.id).join(",")).concat(empties.map((L) => L.id + ":" + L.empty.join(","))).concat(watch.map((x) => "q:" + x.pid + ":" + x.starting.map((u) => u.league.id).join(","))).sort().join("|");
   const d = h("details", { class: "alert fold" + (spots ? "" : " clear"), open: store.get("rr.alertClosed") === signature ? null : "" },
@@ -610,13 +614,13 @@ function renderAlert() {
     !spots && watch.length ? h("div", { class: "p-sub alert-ok" }, "No starters are out, on bye or missing.") : null,
     h("div", { class: "alert-list" },
       hits.map((x) => h("div", { class: "alert-row" }, nameBtn(x.pid), statusPills(x.pid),
-        h("span", { class: "p-sub" }, "starting in " + x.starting.map(where).join(", ")))),
+        h("span", { class: "alert-leagues" }, h("span", { class: "p-sub" }, "starting in"), x.starting.map((u) => leagueRef(u.league))))),
       empties.map((L) => h("div", { class: "alert-row" }, h("span", { class: "p-name" }, L.empty.length === 1 ? "Empty spot" : `${L.empty.length} empty spots`),
         h("span", { class: "pill sev-high" }, L.empty.join(", ")),
-        h("span", { class: "p-sub" }, `in ${L.name} (${appLabel(L)}) · `), h("a", { href: L.url, target: "_blank", rel: "noopener", class: "alert-link" }, "Open in " + PLATFORM[L.platform])))),
+        h("span", { class: "alert-leagues" }, h("span", { class: "p-sub" }, "in"), leagueRef(L)), h("a", { href: L.url, target: "_blank", rel: "noopener", class: "alert-link" }, "Open in " + PLATFORM[L.platform])))),
     watch.length ? h("div", { class: "alert-list alert-q" }, h("div", { class: "alert-sub" }, "Questionable starters to watch"),
       watch.map((x) => h("div", { class: "alert-row" }, nameBtn(x.pid), statusPills(x.pid),
-        h("span", { class: "p-sub" }, "starting in " + x.starting.map(where).join(", "))))) : null);
+        h("span", { class: "alert-leagues" }, h("span", { class: "p-sub" }, "starting in"), x.starting.map((u) => leagueRef(u.league)))))) : null);
   d.addEventListener("toggle", () => store.set("rr.alertClosed", d.open ? "" : signature));
   box.append(d);
 }
