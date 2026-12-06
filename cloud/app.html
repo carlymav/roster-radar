@@ -290,6 +290,7 @@ td.games { color: var(--muted); font-size: 13px; }
       <label for="wwX">Average of last<input type="number" id="wwX" min="1" max="17" value="3" inputmode="numeric"><span>games</span></label>
       <label class="ww-check" for="wwMine"><input type="checkbox" id="wwMine">Compare with my players</label>
       <label class="ww-check" for="wwRook"><input type="checkbox" id="wwRook">Rookies only</label>
+      <label class="ww-check" for="wwSnap"><input type="checkbox" id="wwSnap">Skip games under 10% of snaps</label>
       <div class="ww-fold"><button type="button" class="ghost" id="wwCollapse">Collapse all</button><button type="button" class="ghost" id="wwExpand">Expand all</button></div>
     </div>
     <div class="status" id="wwStatus" role="status"></div>
@@ -1030,7 +1031,12 @@ function avgSnap(games) {
   return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null;
 }
 
-function rankLeague(det, N, X, L, compare, rookies) {
+const MIN_SNAP = 10; // "Skip games under 10% of snaps"
+// With the option on, a game where the player was on under 10% of snaps counts like a missed game.
+// Players with no snap share (kickers, team defenses, missing data) are never skipped.
+const lowSnap = (snp, skip) => skip && snp != null && snp < MIN_SNAP;
+
+function rankLeague(det, N, X, L, compare, rookies, skipLow) {
   const hidden = new Set(wwHidden(L));
   // Positions come from the league's starting lineup slots. If those aren't known, fall back to the positions people roster.
   const positions = det.positions && det.positions.length ? det.positions
@@ -1042,7 +1048,9 @@ function rankLeague(det, N, X, L, compare, rookies) {
       const p = S.players[pid];
       if (!p || !p.t || p.t === "FA" || !cposAll(p).some((g) => positions.includes(g))) continue;
       const arr = games.get(pid) || [];
-      if (arr.length < X) { arr.push({ week, pts: det.score(st, p), snp: snapPct(st, p) }); games.set(pid, arr); }
+      const snp = snapPct(st, p);
+      if (lowSnap(snp, skipLow)) continue;
+      if (arr.length < X) { arr.push({ week, pts: det.score(st, p), snp }); games.set(pid, arr); }
     }
   }
   const sections = wwSections(positions, det.slots && det.slots.length ? det.slots : (L.lineup || []).map((x) => x.slot));
@@ -1059,7 +1067,12 @@ function rankLeague(det, N, X, L, compare, rookies) {
       const groups = sections.filter((sec) => fits(m.pid, sec)).map((sec) => sec.key);
       if (!groups.length) continue;
       const arr = [];
-      for (const { week, data } of WW.weeks) { const st = data[m.pid]; if (st && arr.length < X) arr.push({ week, pts: det.score(st, S.players[m.pid]), snp: snapPct(st, S.players[m.pid] || S.extra[m.pid]) }); }
+      for (const { week, data } of WW.weeks) {
+        const st = data[m.pid];
+        if (!st || arr.length >= X) continue;
+        const snp = snapPct(st, S.players[m.pid] || S.extra[m.pid]);
+        if (!lowSnap(snp, skipLow)) arr.push({ week, pts: det.score(st, S.players[m.pid]), snp });
+      }
       const row = { pid: m.pid, games: arr, avg: arr.length ? arr.reduce((a, x) => a + x.pts, 0) / arr.length : null, mine: m };
       for (const g of groups) if (!byPos[g].some((r) => r.pid === m.pid)) byPos[g].push(row);
     }
@@ -1091,12 +1104,12 @@ function setWwHidden(L, pid, on) {
   renderWaivers();
 }
 
-function leagueBlock(L, det, err, N, X, compare, rookies) {
+function leagueBlock(L, det, err, N, X, compare, rookies, skipLow) {
   const card = h("div", { class: "card ww-league" }, h("div", { class: "ww-head" }, srcTag(L), h("h2", {}, L.name),
     L.taxi ? h("span", { class: "ww-taxi" }, L.taxi) : null));
   if (err) { card.append(h("div", { class: "status err" }, err)); return card; }
   card.append(h("div", { class: "p-sub" }, det.note + (L.platform === "sleeper" ? " Waiver status is based on recent drops." : "")));
-  const { sections, byPos } = rankLeague(det, N, X, L, compare, rookies);
+  const { sections, byPos } = rankLeague(det, N, X, L, compare, rookies, skipLow);
   for (const { key: pos, label, sub } of sections) {
     // Each position folds open and closed; the choice applies to that position in every league and is remembered.
     const avail = byPos[pos].filter((r) => !r.mine).length, mine = byPos[pos].length - avail;
@@ -1149,7 +1162,7 @@ async function renderWaivers() {
   if (!S || !S.leagues.length) { out.replaceChildren(); st("Load your teams first."); return; }
   if (!WW || WW.key !== S.loadedAt) WW = { key: S.loadedAt, weeks: null, details: new Map() };
   const N = clamp($("wwN").value, 1, 25, 5), X = clamp($("wwX").value, 1, 17, 3);
-  store.set("rr.wwN", N); store.set("rr.wwX", X); store.set("rr.wwMine", $("wwMine").checked ? "1" : "0"); store.set("rr.wwRook", $("wwRook").checked ? "1" : "0"); store.set("rr.wwLeague", $("wwLeague").value);
+  store.set("rr.wwN", N); store.set("rr.wwX", X); store.set("rr.wwMine", $("wwMine").checked ? "1" : "0"); store.set("rr.wwRook", $("wwRook").checked ? "1" : "0"); store.set("rr.wwSnap", $("wwSnap").checked ? "1" : "0"); store.set("rr.wwLeague", $("wwLeague").value);
   const sel = $("wwLeague").value;
   const leagues = sel === "*" ? S.leagues : S.leagues.filter((L) => L.id === sel);
   const run = ++wwRun;
@@ -1162,9 +1175,9 @@ async function renderWaivers() {
     const res = await Promise.all(leagues.map((L) => leagueDetail(L).then((d) => ({ L, d }), (e) => ({ L, err: e.message }))));
     if (run !== wwRun) return;
     // Rookies only: available lists show rookies, and all of your own players are shown for comparison.
-    const rookies = $("wwRook").checked, compare = $("wwMine").checked || rookies;
-    out.replaceChildren(...res.map((x) => leagueBlock(x.L, x.d, x.err, N, X, compare, rookies)));
-    st((rookies ? "Showing available rookies only, with all of your players for comparison. " : "") + `Ranked by average points over each player's last ${X} game${X === 1 ? "" : "s"} played (bye weeks and missed games are skipped). Recent games run newest first. The smaller percentages are snap share: the percent of the team's offensive or defensive snaps the player was on. Stats from ${S.season} weeks 1–${weeks[0].week}.`);
+    const rookies = $("wwRook").checked, compare = $("wwMine").checked || rookies, skipLow = $("wwSnap").checked;
+    out.replaceChildren(...res.map((x) => leagueBlock(x.L, x.d, x.err, N, X, compare, rookies, skipLow)));
+    st((rookies ? "Showing available rookies only, with all of your players for comparison. " : "") + `Ranked by average points over each player's last ${X} game${X === 1 ? "" : "s"} played (bye weeks and missed games are skipped${skipLow ? `, and so are games where they were on under ${MIN_SNAP}% of snaps` : ""}). Recent games run newest first. The smaller percentages are snap share: the percent of the team's offensive or defensive snaps the player was on. Stats from ${S.season} weeks 1–${weeks[0].week}.`);
   } catch (e) {
     if (run === wwRun) st("Couldn't download weekly stats from Sleeper. Try again in a minute.", true);
   }
@@ -1209,6 +1222,8 @@ $("wwMine").checked = store.get("rr.wwMine") === "1";
 $("wwMine").addEventListener("change", renderWaivers);
 $("wwRook").checked = store.get("rr.wwRook") === "1";
 $("wwRook").addEventListener("change", renderWaivers);
+$("wwSnap").checked = store.get("rr.wwSnap") === "1";
+$("wwSnap").addEventListener("change", renderWaivers);
 $("wwCollapse").addEventListener("click", () => setAllOpen(false));
 $("wwExpand").addEventListener("click", () => setAllOpen(true));
 selectTab(["lookup", "injuries", "exposure", "waivers"].includes(store.get("rr.tab")) ? store.get("rr.tab") : "lookup");
