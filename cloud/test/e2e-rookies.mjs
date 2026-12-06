@@ -32,7 +32,7 @@ await pg.reload(); await pg.waitForFunction(() => /Ranked by/.test(document.quer
 console.log("after reload checked:", await pg.isChecked("#wwRook"), "|", await lists());
 if (SHOTS) await pg.screenshot({ path: SHOTS + "/rookies.png", fullPage: true });
 await pg.uncheck("#wwRook"); await pg.waitForTimeout(300); console.log("unchecked:", await lists());
-console.log("snaps:", await pg.$$eval("details.ww-sec tbody tr", (rs) => rs.map((r) => r.querySelector(".p-name").textContent + " avg" + (r.querySelector("td.avg .snap")?.textContent || "[none]") + " games" + (r.querySelector("td.games .snap")?.textContent || "[none]")).join(" | ")));
+console.log("snaps:", await pg.$$eval("details.ww-sec tbody tr", (rs) => rs.map((r) => r.querySelector(".p-name").textContent + " avg" + (r.querySelector("td.avg .snap")?.textContent || "[none]") + " games" + ([...r.querySelectorAll("td.games .gsnp")].map((x) => x.textContent).join(",") || "[none]")).join(" | ")));
 console.log("who:", await pg.$$eval("details.ww-sec[data-pos=WR] td.who, details.ww-sec[data-pos=LB] td.who", (ts) => ts.map((t) => t.querySelector(".p-sub").textContent).join(" | ")));
 console.log("errors:", errs);
 await b.close();

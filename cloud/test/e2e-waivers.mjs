@@ -15,9 +15,9 @@ const players = {
 };
 // Weekly stats: week -> pid -> stats
 const W = {
-  1: { "100": { gp: 1, pts_std: 10, rec: 4, rec_yd: 60, rec_td: 1 }, "101": { gp: 1, pts_std: 2, rec: 2, rec_yd: 20 }, "102": { gp: 1, pts_std: 20, rec: 8, rec_yd: 140, rec_td: 1 }, "105": { gp: 1, pts_std: 15, pass_yd: 250, pass_td: 1 }, "104": { gp: 1, pts_std: 30, rec: 10 } },
-  2: { "100": { gp: 1, pts_std: 6, rec: 6, rec_yd: 60 }, "101": { gp: 1, pts_std: 12, rec: 5, rec_yd: 60, rec_td: 1 }, "103": { gp: 1, pts_std: 8, rush_yd: 80 }, "102": { gp: 0 } },
-  3: { "100": { gp: 1, pts_std: 2, rec: 1, rec_yd: 20 }, "101": { gp: 1, pts_std: 14, rec: 7, rec_yd: 80, rec_td: 1 }, "103": { gp: 1, pts_std: 12, rush_yd: 120 }, "KC": { pts_std: 9, def_td: 1 } },
+  1: { "100": { gp: 1, pts_std: 10, rec: 4, rec_yd: 60, rec_td: 1, off_snp: 41, tm_off_snp: 62 }, "101": { gp: 1, pts_std: 2, rec: 2, rec_yd: 20, off_snp: 12, tm_off_snp: 70 }, "102": { gp: 1, pts_std: 20, rec: 8, rec_yd: 140, rec_td: 1 }, "105": { gp: 1, pts_std: 15, pass_yd: 250, pass_td: 1 }, "104": { gp: 1, pts_std: 30, rec: 10 } },
+  2: { "100": { gp: 1, pts_std: 6, rec: 6, rec_yd: 60, off_snp: 55, tm_off_snp: 60 }, "101": { gp: 1, pts_std: 12, rec: 5, rec_yd: 60, rec_td: 1, off_snp: 44, tm_off_snp: 66 }, "103": { gp: 1, pts_std: 8, rush_yd: 80 }, "102": { gp: 0 } },
+  3: { "100": { gp: 1, pts_std: 2, rec: 1, rec_yd: 20, off_snp: 20, tm_off_snp: 64 }, "101": { gp: 1, pts_std: 14, rec: 7, rec_yd: 80, rec_td: 1, off_snp: 61, tm_off_snp: 63 }, "103": { gp: 1, pts_std: 12, rush_yd: 120 }, "KC": { pts_std: 9, def_td: 1 } },
 };
 function sleeper(url) {
   const p = new URL(url).pathname.replace("/v1", ""); let m;

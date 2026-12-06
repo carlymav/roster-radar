@@ -225,6 +225,13 @@ tr.mine td { background: var(--accent-soft); }
 .pill.you { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
 td.who .tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 5px; }
 td .snap { font: 500 12px/1.3 var(--body); color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.gcols { display: inline-grid; grid-auto-flow: column; grid-template-rows: auto; grid-auto-columns: 2.8em; column-gap: 4px; text-align: right; font-variant-numeric: tabular-nums; }
+.gcols.two { grid-template-rows: auto auto; row-gap: 4px; }
+.gpts { color: var(--ink); font-size: 13px; }
+.ww-sec th, .ww-sec td { padding-left: 7px; padding-right: 7px; }
+.ww-sec td.who { min-width: 7.5em; }
+.gsnp { color: var(--muted); font-size: 12px; }
+.gnote { font-size: 12px; color: var(--muted); margin-top: 4px; }
 td.games { color: var(--muted); font-size: 13px; }
 .pill.fa { background: var(--accent-soft); color: var(--accent); }
 .pill.wv { background: var(--warn-soft); color: var(--warn); }
@@ -1075,23 +1082,27 @@ function leagueBlock(L, det, err, N, X, compare, rookies) {
     card.append(sec);
     if (!byPos[pos].length) { sec.append(h("div", { class: "p-sub" }, rookies ? "No available rookies with games played." : "No available players with games played.")); continue; }
     sec.append(h("div", { class: "tbl-wrap" }, h("table", {},
-      h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", {}, "Player"), h("th", { class: "num" }, `Avg (${X})`), h("th", {}, "Recent games, newest first"))),
+      h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", {}, "Player"), h("th", { class: "num" }, `Avg (${X})`), h("th", {}, "Recent games"))),
       h("tbody", {}, (() => { let rank = 0; return byPos[pos].map((r) => {
         const p = P(r.pid), wv = det.waivers.has(r.pid);
         const tags = r.mine
           ? [h("span", { class: "pill you" }, "Your team"), rolePill(r.mine)]
           : [h("span", { class: "pill " + (wv ? "wv" : "fa") }, wv ? "Waivers" : "Free agent")];
         const ignore = r.mine ? null : h("button", { type: "button", class: "ignore", title: "Hide this player from this league's waiver list", onclick: () => setWwHidden(L, r.pid, true) }, "Ignore");
-        const games = !r.games.length ? "No games played yet"
-          : r.games.map((g) => g.pts.toFixed(1)).join(" · ") + (r.games.length < X ? `  (${r.games.length} game${r.games.length === 1 ? "" : "s"})` : "");
+        // Recent games as fixed-width columns: score on top, snap share underneath, so numbers line up across rows.
+        const hasSnap = r.games.some((g) => g.snp != null);
+        const games = !r.games.length ? "No games played yet" : [
+          h("div", { class: "gcols" + (hasSnap ? " two" : "") }, r.games.flatMap((g) => [
+            h("span", { class: "gpts" }, g.pts.toFixed(1)),
+            hasSnap ? h("span", { class: "gsnp" }, g.snp == null ? "–" : g.snp + "%") : null])),
+          r.games.length < X ? h("div", { class: "gnote" }, `${r.games.length} game${r.games.length === 1 ? "" : "s"}`) : null];
         return h("tr", { class: r.mine ? "mine" : null },
           h("td", { class: "rank num" }, r.mine ? "" : ++rank),
           h("td", { class: "who" }, h("div", {}, nameBtn(r.pid), " ", h("span", { class: "p-sub" }, [cposAll(S.players[r.pid] || S.extra[r.pid]).join("/") || p.p, p.t].filter(Boolean).join(" · "))),
             h("div", { class: "tags" }, tags, p.r ? h("span", { class: "pill rookie" }, "Rookie") : null, statusPills(r.pid), ignore)),
           h("td", { class: "num avg" }, r.avg == null ? "—" : r.avg.toFixed(1),
-            avgSnap(r.games) != null ? h("div", { class: "snap" }, `(${avgSnap(r.games)}%)`) : null),
-          h("td", { class: "games" }, games,
-            r.games.some((g) => g.snp != null) ? h("div", { class: "snap" }, "(" + r.games.map((g) => (g.snp == null ? "–" : g.snp + "%")).join(" · ") + ")") : null));
+            avgSnap(r.games) != null ? h("div", { class: "snap" }, `${avgSnap(r.games)}%`) : null),
+          h("td", { class: "games" }, games));
       }); })()))));
   }
   const hiddenList = wwHidden(L);
@@ -1128,7 +1139,7 @@ async function renderWaivers() {
     // Rookies only: available lists show rookies, and all of your own players are shown for comparison.
     const rookies = $("wwRook").checked, compare = $("wwMine").checked || rookies;
     out.replaceChildren(...res.map((x) => leagueBlock(x.L, x.d, x.err, N, X, compare, rookies)));
-    st((rookies ? "Showing available rookies only, with all of your players for comparison. " : "") + `Ranked by average points over each player's last ${X} game${X === 1 ? "" : "s"} played (bye weeks and missed games are skipped). Numbers in parentheses are snap share: the percent of the team's offensive or defensive snaps the player was on. Stats from ${S.season} weeks 1–${weeks[0].week}.`);
+    st((rookies ? "Showing available rookies only, with all of your players for comparison. " : "") + `Ranked by average points over each player's last ${X} game${X === 1 ? "" : "s"} played (bye weeks and missed games are skipped). Recent games run newest first. The smaller percentages are snap share: the percent of the team's offensive or defensive snaps the player was on. Stats from ${S.season} weeks 1–${weeks[0].week}.`);
   } catch (e) {
     if (run === wwRun) st("Couldn't download weekly stats from Sleeper. Try again in a minute.", true);
   }
