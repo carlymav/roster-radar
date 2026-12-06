@@ -206,6 +206,7 @@ td button.p-name { font-size: 17px; }
 .ww-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ww-pos { font: 600 17px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
 .ww-sec { border-top: 1px solid var(--line); }
+.ww-taxi { flex-basis: 100%; font-size: 13px; color: var(--muted); }
 .ww-sub { font: 600 13px/1 var(--display); letter-spacing: .06em; color: var(--muted); }
 .ww-sec > summary { list-style: none; display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 12px 0; border-radius: 6px; }
 .ww-sec > summary::-webkit-details-marker { display: none; }
@@ -353,6 +354,19 @@ async function loadPlayers(force) {
   return c;
 }
 
+// A Sleeper league's taxi squad rules in plain words, or "" when it has none.
+// Confirmed against a real league: taxi_years = seasons a player may stay on taxi, taxi_allow_vets = 0 means
+// only rookies can be newly added, taxi_deadline = 0 means players can be moved on and off all season.
+function taxiRules(st) {
+  if (!st || !(st.taxi_slots > 0)) return "";
+  const nth = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th");
+  const parts = [`${st.taxi_slots} spot${st.taxi_slots === 1 ? "" : "s"}`];
+  parts.push(st.taxi_allow_vets ? "veterans can be added" : "only rookies can be added");
+  if (st.taxi_years > 0) parts.push(st.taxi_years === 1 ? "players can stay through their rookie season" : `players can stay through their ${nth(st.taxi_years)} season`);
+  parts.push(st.taxi_deadline > 0 ? `deadline Week ${st.taxi_deadline}` : "no deadline");
+  return "Taxi: " + parts.join(" · ");
+}
+
 async function loadSleeper(username, nfl) {
   if (!username) return { platform: "sleeper", status: "skipped", leagues: [] };
   const user = await get("/user/" + encodeURIComponent(username));
@@ -390,7 +404,7 @@ async function loadSleeper(username, nfl) {
     });
     const empty = slots.map((s, i) => ((mine.starters || [])[i] && mine.starters[i] !== "0" ? null : SLOT_LABEL[s] || s)).filter(Boolean);
     const lineup = slots.map((slot, i) => { const pid = (mine.starters || [])[i]; return { slot, pid: pid && pid !== "0" ? pid : null }; });
-    return { key: L.league_id, name: L.name, url: `https://sleeper.com/leagues/${L.league_id}/team`, bestBall: !!(L.settings && L.settings.best_ball), kind: { 0: "Redraft", 1: "Keeper", 2: "Dynasty" }[L.settings && L.settings.type] || "", players, opp, empty, lineup,
+    return { key: L.league_id, name: L.name, url: `https://sleeper.com/leagues/${L.league_id}/team`, bestBall: !!(L.settings && L.settings.best_ball), kind: { 0: "Redraft", 1: "Keeper", 2: "Dynasty" }[L.settings && L.settings.type] || "", taxi: taxiRules(L.settings), players, opp, empty, lineup,
       allRostered: (rosters || []).flatMap((r) => r.players || []), positions: slotPositions(L.roster_positions), scoring: L.scoring_settings || {}, clearDays: (L.settings && L.settings.waiver_clear_days) ?? 2 };
   }))).filter(Boolean);
   return { platform: "sleeper", status: "ok", leagues };
@@ -478,7 +492,7 @@ async function load(username, forcePlayers) {
   const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
   for (const src of sources) {
     for (const L of src.leagues || []) {
-      const league = { id: src.platform + ":" + L.key, key: L.key, platform: src.platform, name: L.name, url: L.url, bestBall: !!L.bestBall, kind: L.kind || "", teamName: L.teamName || "", src: L, mine: [], empty: L.empty || [] };
+      const league = { id: src.platform + ":" + L.key, key: L.key, platform: src.platform, name: L.name, url: L.url, bestBall: !!L.bestBall, kind: L.kind || "", taxi: L.taxi || "", teamName: L.teamName || "", src: L, mine: [], empty: L.empty || [] };
       leagues.push(league);
       for (const pl of L.players || []) {
         const pid = resolve(pl.ref || {}, pl, players.data, extra);
@@ -1068,7 +1082,8 @@ function setWwHidden(L, pid, on) {
 }
 
 function leagueBlock(L, det, err, N, X, compare, rookies) {
-  const card = h("div", { class: "card ww-league" }, h("div", { class: "ww-head" }, srcTag(L), h("h2", {}, L.name)));
+  const card = h("div", { class: "card ww-league" }, h("div", { class: "ww-head" }, srcTag(L), h("h2", {}, L.name),
+    L.taxi ? h("span", { class: "ww-taxi" }, L.taxi) : null));
   if (err) { card.append(h("div", { class: "status err" }, err)); return card; }
   card.append(h("div", { class: "p-sub" }, det.note + (L.platform === "sleeper" ? " Waiver status is based on recent drops." : "")));
   const { sections, byPos } = rankLeague(det, N, X, L, compare, rookies);
