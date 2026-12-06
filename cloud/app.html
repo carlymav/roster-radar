@@ -1073,7 +1073,7 @@ function leagueBlock(L, det, err, N, X, compare, rookies) {
           : r.games.map((g) => g.pts.toFixed(1)).join(" · ") + (r.games.length < X ? `  (${r.games.length} game${r.games.length === 1 ? "" : "s"})` : "");
         return h("tr", { class: r.mine ? "mine" : null },
           h("td", { class: "rank num" }, r.mine ? "" : ++rank),
-          h("td", { class: "who" }, h("div", {}, nameBtn(r.pid), " ", h("span", { class: "p-sub" }, [p.t, cposAll(S.players[r.pid] || S.extra[r.pid]).length > 1 ? cposAll(S.players[r.pid] || S.extra[r.pid]).join("/") : ""].filter(Boolean).join(" · "))),
+          h("td", { class: "who" }, h("div", {}, nameBtn(r.pid), " ", h("span", { class: "p-sub" }, [cposAll(S.players[r.pid] || S.extra[r.pid]).join("/") || p.p, p.t].filter(Boolean).join(" · "))),
             h("div", { class: "tags" }, tags, p.r ? h("span", { class: "pill rookie" }, "Rookie") : null, statusPills(r.pid), ignore)),
           h("td", { class: "num avg" }, r.avg == null ? "—" : r.avg.toFixed(1)),
           h("td", { class: "games" }, games));
