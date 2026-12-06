@@ -21,7 +21,7 @@ function sleeper(url) {
   if (p === "/projections/nfl/regular/2026/13") return proj;
   if (p === "/user/me") return { user_id: "U1" };
   if (p.startsWith("/user/U1/leagues")) return [
-    { league_id: "A", name: "Big League", status: "in_season", settings: {}, scoring_settings: scoring, roster_positions: ["QB", "RB", "WR", "FLEX", "SUPER_FLEX", "LB", "IDP_FLEX", "BN", "BN", "BN", "IR", "TAXI"] },
+    { league_id: "A", name: "Big League", status: "in_season", settings: { type: 2, taxi_slots: 4, taxi_years: 3, taxi_allow_vets: 0, taxi_deadline: 0 }, scoring_settings: scoring, roster_positions: ["QB", "RB", "WR", "FLEX", "SUPER_FLEX", "LB", "IDP_FLEX", "BN", "BN", "BN", "IR", "TAXI"] },
     { league_id: "B", name: "Best Ball League", status: "in_season", settings: { best_ball: 1 }, scoring_settings: scoring, roster_positions: ["QB", "BN"] },
     { league_id: "D", name: "Kicker League", status: "in_season", settings: { type: 1 }, scoring_settings: scoring, roster_positions: ["K", "BN"] },
     { league_id: "C", name: "Already Optimal", status: "in_season", settings: {}, scoring_settings: scoring, roster_positions: ["WR", "BN"] }];
@@ -48,6 +48,7 @@ await pg.setViewportSize({ width: 375, height: 1000 });
 if (SHOTS) await pg.screenshot({ path: SHOTS + "/advice.png", fullPage: true });
 const sec = async (label, league = "Big League") => T(await pg.$$eval(".adv-league", (ls, [l, lg]) => { const L = ls.find((x) => x.querySelector(".adv-lname b").textContent === lg); if (!L) return "none"; const g = [...L.querySelectorAll(".adv-group")].find((x) => x.querySelector(".adv-ghead b").textContent === l); return g ? [...g.querySelectorAll(".adv-player")].map((r) => r.querySelector(".p-name").textContent + " " + r.querySelector(".adv-proj").textContent).join(", ") : "none"; }, [label, league]));
 const open = () => pg.$$eval("details.adv-league", (d) => d.map((x) => x.querySelector(".adv-lname b").textContent + (x.open ? "+" : "-")).join(" "));
+console.log("taxi lines:", await pg.$$eval(".adv-league > summary", (s) => s.map((x) => (x.querySelector(".adv-taxi") || {}).textContent || "(none)")));
 console.log("summaries:", await pg.$$eval(".adv-league > summary", (s) => s.map((x) => x.innerText.replace(/\s+/g, " "))));
 console.log("Big League -> Starting:", await sec("Starting"), "| Bench:", await sec("Bench"));
 console.log("ignore buttons only on bench:", await pg.$$eval(".adv-group", (gs) => gs.map((g) => g.querySelector(".adv-ghead b").textContent + "=" + g.querySelectorAll(".ignore").length).join(" ")));
