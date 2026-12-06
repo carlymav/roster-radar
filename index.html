@@ -634,13 +634,13 @@ function renderAlert() {
     !spots && !watch.length ? h("div", { class: "p-sub alert-ok" }, "Every starter in your leagues is healthy and has a game this week.") : null,
     !spots && watch.length ? h("div", { class: "p-sub alert-ok" }, "No starters are out, on bye or missing.") : null,
     h("div", { class: "alert-list" },
-      hits.map((x) => h("div", { class: "alert-row" }, nameBtn(x.pid), statusPills(x.pid),
+      hits.map((x) => h("div", { class: "alert-row" }, nameBtn(x.pid), sub(P(x.pid)), statusPills(x.pid),
         h("span", { class: "alert-leagues" }, h("span", { class: "p-sub" }, "starting in"), x.starting.map((u) => leagueRef(u.league))))),
       empties.map((L) => h("div", { class: "alert-row" }, h("span", { class: "p-name" }, L.empty.length === 1 ? "Empty spot" : `${L.empty.length} empty spots`),
         h("span", { class: "pill sev-high" }, L.empty.join(", ")),
         h("span", { class: "alert-leagues" }, h("span", { class: "p-sub" }, "in"), leagueRef(L)), h("a", { href: L.url, target: "_blank", rel: "noopener", class: "alert-link" }, "Open in " + PLATFORM[L.platform])))),
     watch.length ? h("div", { class: "alert-list alert-q" }, h("div", { class: "alert-sub" }, "Questionable starters to watch"),
-      watch.map((x) => h("div", { class: "alert-row" }, nameBtn(x.pid), statusPills(x.pid),
+      watch.map((x) => h("div", { class: "alert-row" }, nameBtn(x.pid), sub(P(x.pid)), statusPills(x.pid),
         h("span", { class: "alert-leagues" }, h("span", { class: "p-sub" }, "starting in"), x.starting.map((u) => leagueRef(u.league)))))) : null);
   d.addEventListener("toggle", () => store.set("rr.alertClosed", d.open ? "" : signature));
   box.append(d);

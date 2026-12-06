@@ -3,9 +3,9 @@ import { createRequire } from "node:module"; const { chromium } = createRequire(
 const SHOTS = process.argv[2];
 const scenario = process.argv[3] || "questionable";
 const players = {
-  "1": { full_name: "Healthy Hank", position: "WR", team: "KC", status: "Active" },
-  "2": { full_name: "Iffy Ike", position: "RB", team: "DAL", status: "Active", injury_status: scenario === "questionable" || scenario === "both" ? "Questionable" : null, injury_body_part: "Ankle" },
-  "3": { full_name: "Out Otto", position: "TE", team: "KC", status: "Active", injury_status: scenario === "both" ? "Out" : null },
+  "1": { full_name: "Healthy Hank", position: "WR", team: "KC", status: "Active", birth_date: "1998-02-10", years_exp: 5 },
+  "2": { full_name: "Iffy Ike", position: "RB", team: "DAL", status: "Active", birth_date: "2003-08-20", years_exp: 1, injury_status: scenario === "questionable" || scenario === "both" ? "Questionable" : null, injury_body_part: "Ankle" },
+  "3": { full_name: "Out Otto", position: "TE", team: "KC", status: "Active", birth_date: "2004-01-05", years_exp: 0, injury_status: scenario === "both" ? "Out" : null },
 };
 function sleeper(url) {
   const u = new URL(url), p = u.pathname.replace("/v1", "");
