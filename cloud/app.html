@@ -96,8 +96,9 @@ button:disabled { opacity: .55; cursor: progress; }
 .alert-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 14px; }
 
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
-.tab { flex: 1 0 auto; text-align: center; background: none; color: var(--muted); border-radius: 0; padding: 10px 8px; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; }
-@media (max-width: 360px) { .tab { padding: 10px 4px; font-size: 14px; letter-spacing: .03em; } }
+.tab { flex: 1 0 auto; text-align: center; background: none; color: var(--muted); border-radius: 0; padding: 10px 6px; letter-spacing: .04em; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+@media (max-width: 400px) { .tab { padding: 10px 3px; font-size: 14px; letter-spacing: .02em; } }
+@media (max-width: 340px) { .tab { font-size: 13px; letter-spacing: 0; } }
 .tab[aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); }
 section.panel { display: flex; flex-direction: column; gap: 12px; }
 
@@ -184,6 +185,23 @@ button.chip.unhide:hover { background: var(--line); }
 .ww-age { margin-top: 2px; }
 .ww-age.is-rookie { color: var(--accent); font-weight: 600; }
 .adv-age { margin-top: -2px; }
+.po-league { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; }
+.po-league > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 12px 14px; }
+.po-league > summary::-webkit-details-marker { display: none; }
+.po-league > summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); }
+.po-league[open] > summary::before { transform: rotate(45deg); margin-bottom: 3px; }
+.po-league > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.po-pct { font: 700 24px/1 var(--display); text-align: right; font-variant-numeric: tabular-nums; }
+.po-pct small { display: block; font: 600 11px/1.2 var(--display); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.po-pct.good { color: var(--accent); } .po-pct.mid { color: var(--warn); } .po-pct.low { color: var(--danger); }
+.po-body { display: flex; flex-direction: column; gap: 10px; padding: 0 14px 14px; }
+.po-table td.po-team { white-space: normal; min-width: 8em; }
+.po-table td.po-team .pill { margin-left: 6px; }
+.po-cell { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.po-cell b { min-width: 2.6em; text-align: right; }
+.po-bar { display: inline-block; width: 40px; height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; }
+.po-fill { display: block; height: 100%; border-radius: 3px; }
+.po-fill.good { background: var(--accent); } .po-fill.mid { background: var(--warn); } .po-fill.low { background: var(--danger); }
 .pill.rookie { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
 .pill.proj { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
 .alert-link { color: var(--danger); font-size: 13px; font-weight: 600; }
@@ -272,8 +290,9 @@ td.games { color: var(--muted); font-size: 13px; }
   <nav class="tabs" role="tablist">
     <button class="tab" role="tab" id="tab-lookup" aria-selected="true" data-tab="lookup">Lookup</button>
     <button class="tab" role="tab" id="tab-injuries" aria-selected="false" data-tab="injuries">Injuries</button>
-    <button class="tab" role="tab" id="tab-exposure" aria-selected="false" data-tab="exposure">My players</button>
+    <button class="tab" role="tab" id="tab-exposure" aria-selected="false" data-tab="exposure">Players</button>
     <button class="tab" role="tab" id="tab-waivers" aria-selected="false" data-tab="waivers">Waivers</button>
+    <button class="tab" role="tab" id="tab-playoffs" aria-selected="false" data-tab="playoffs">Playoffs</button>
   </nav>
 
   <section class="panel" id="panel-lookup">
@@ -298,6 +317,10 @@ td.games { color: var(--muted); font-size: 13px; }
     </div>
     <div class="status" id="wwStatus" role="status"></div>
     <div id="wwOut"></div>
+  </section>
+  <section class="panel" id="panel-playoffs" hidden>
+    <div class="status" id="poStatus" role="status"></div>
+    <div id="poOut"></div>
   </section>
 </div>
 
@@ -418,6 +441,10 @@ async function loadSleeper(username, nfl) {
     const empty = slots.map((s, i) => ((mine.starters || [])[i] && mine.starters[i] !== "0" ? null : SLOT_LABEL[s] || s)).filter(Boolean);
     const lineup = slots.map((slot, i) => { const pid = (mine.starters || [])[i]; return { slot, pid: pid && pid !== "0" ? pid : null }; });
     return { key: L.league_id, name: L.name, url: `https://sleeper.com/leagues/${L.league_id}/team`, bestBall: !!(L.settings && L.settings.best_ball), kind: { 0: "Redraft", 1: "Keeper", 2: "Dynasty" }[L.settings && L.settings.type] || "", taxi: taxiRules(L.settings), players, opp, empty, lineup,
+      settings: L.settings || {}, myRosterId: mine.roster_id,
+      teams: (rosters || []).map((r) => ({ rid: r.roster_id, name: teamName(r.owner_id), division: (r.settings || {}).division || 0,
+        wins: (r.settings || {}).wins || 0, losses: (r.settings || {}).losses || 0, ties: (r.settings || {}).ties || 0,
+        pf: ((r.settings || {}).fpts || 0) + ((r.settings || {}).fpts_decimal || 0) / 100 })),
       allRostered: (rosters || []).flatMap((r) => r.players || []), positions: slotPositions(L.roster_positions), scoring: L.scoring_settings || {}, clearDays: (L.settings && L.settings.waiver_clear_days) ?? 2 };
   }))).filter(Boolean);
   return { platform: "sleeper", status: "ok", leagues };
@@ -522,7 +549,8 @@ async function load(username, forcePlayers) {
   // A player's status is the most serious one reported by any of your apps.
   const merged = new Map();
   for (const pid of mineIdx.keys()) {
-    const base = players.data[pid] || extra[pid];
+    // A player missing from Sleeper's list (e.g. just signed) gets a placeholder instead of breaking the page.
+    const base = players.data[pid] || extra[pid] || (extra[pid] = { n: "Player " + pid, p: "", t: "", s: "", b: "" });
     let best = { s: base.s, b: base.b };
     for (const x of extStatus.get(pid) || []) if (sev(x.s) > sev(best.s)) best = x;
     merged.set(pid, Object.assign({}, base, best));
@@ -1205,13 +1233,138 @@ async function renderWaivers() {
   }
 }
 
-function renderAll() { renderAccounts(); renderMeta(); renderAlert(); renderAdvice(); renderSearch(); renderInjuries(); renderExposure(); fillLeagueSelect(); if (!$("panel-waivers").hidden) renderWaivers(); }
+
+// ---------- playoff odds ----------
+// For each Sleeper league, simulate the rest of the regular season many times and count how often each team
+// finishes in a playoff spot. Weekly scores are drawn around each team's season scoring average.
+const PO_SIMS = 5000;
+let PO = null, poRun = 0;
+// Small seeded random generator, so the odds don't change every time the page redraws.
+function seeded(seedText) {
+  let a = 0;
+  for (const ch of String(seedText)) a = (Math.imul(a ^ ch.charCodeAt(0), 2654435761) >>> 0);
+  return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const normal = (rnd) => Math.sqrt(-2 * Math.log(rnd() || 1e-12)) * Math.cos(2 * Math.PI * rnd());
+
+async function playoffData(L) {
+  const st = L.src.settings || {}, start = st.playoff_week_start || 0, spots = st.playoff_teams || 0;
+  const teams = L.src.teams || [];
+  if (!start || !spots || teams.length < 2) return { err: "This league doesn't have playoffs set up." };
+  const week = S.nfl.season_type === "regular" ? Math.max(S.week, 1) : S.nfl.season_type === "post" ? start : 1;
+  const weeks = []; for (let w = week; w < start; w++) weeks.push(w);
+  // Remaining head-to-head matchups, week by week, from the league's schedule.
+  const schedule = await Promise.all(weeks.map(async (w) => {
+    const ms = await get(`/league/${L.key}/matchups/${w}`).catch(() => []);
+    const by = new Map();
+    for (const m of ms || []) if (m.matchup_id != null) { if (!by.has(m.matchup_id)) by.set(m.matchup_id, []); by.get(m.matchup_id).push(m.roster_id); }
+    return [...by.values()].filter((p) => p.length === 2);
+  }));
+  const games = teams.reduce((n, t) => n + t.wins + t.losses + t.ties, 0);
+  const lgAvg = games ? teams.reduce((n, t) => n + t.pf, 0) / games : 100;
+  // Season average, pulled a little toward the league average (more so early in the season).
+  const strength = new Map(teams.map((t) => {
+    const g = t.wins + t.losses + t.ties, avg = g ? t.pf / g : lgAvg, w = g / (g + 4);
+    return [t.rid, w * avg + (1 - w) * lgAvg];
+  }));
+  const sd = 0.2 * lgAvg, median = !!st.league_average_match, divisions = st.divisions > 1;
+  const idx = new Map(teams.map((t, i) => [t.rid, i]));
+  const made = new Array(teams.length).fill(0), winsTot = new Array(teams.length).fill(0);
+  const rnd = seeded(L.id + "|" + week);
+  for (let sim = 0; sim < PO_SIMS; sim++) {
+    const w = teams.map((t) => t.wins + t.ties / 2), pf = teams.map((t) => t.pf);
+    for (const pairs of schedule) {
+      const score = new Array(teams.length).fill(null);
+      for (const t of teams) score[idx.get(t.rid)] = strength.get(t.rid) + sd * normal(rnd);
+      for (const [a, b] of pairs) {
+        const i = idx.get(a), j = idx.get(b);
+        if (i == null || j == null) continue;
+        if (score[i] > score[j]) w[i]++; else w[j]++;
+      }
+      if (median) {
+        const sorted = score.slice().sort((x, y) => x - y), mid = (sorted[(sorted.length - 1) >> 1] + sorted[sorted.length >> 1]) / 2;
+        score.forEach((x, i) => { if (x > mid) w[i]++; });
+      }
+      score.forEach((x, i) => { pf[i] += x; });
+    }
+    // Seeding: division winners first (if the league has divisions), then best record, ties broken by points scored.
+    const order = teams.map((_, i) => i).sort((i, j) => w[j] - w[i] || pf[j] - pf[i]);
+    let qualified = [];
+    if (divisions) {
+      const seen = new Set();
+      for (const i of order) if (!seen.has(teams[i].division)) { seen.add(teams[i].division); qualified.push(i); }
+      qualified = qualified.slice(0, spots);
+      for (const i of order) if (qualified.length < spots && !qualified.includes(i)) qualified.push(i);
+    } else qualified = order.slice(0, spots);
+    for (const i of qualified) made[i]++;
+    w.forEach((x, i) => { winsTot[i] += x; });
+  }
+  const rows = teams.map((t, i) => ({ ...t, pct: (100 * made[i]) / PO_SIMS, projWins: winsTot[i] / PO_SIMS, avg: (t.wins + t.losses + t.ties) ? t.pf / (t.wins + t.losses + t.ties) : 0, mine: t.rid === L.src.myRosterId }))
+    .sort((a, b) => b.pct - a.pct || b.wins - a.wins || b.pf - a.pf);
+  return { rows, spots, start, weeksLeft: weeks.length, median, divisions };
+}
+
+const pctText = (p) => (p >= 99.95 ? "100%" : p <= 0.05 ? "0%" : p < 1 ? "<1%" : p > 99 ? ">99%" : Math.round(p) + "%");
+const pctClass = (p) => (p >= 75 ? "good" : p >= 25 ? "mid" : "low");
+const recText = (t) => `${t.wins}–${t.losses}${t.ties ? "–" + t.ties : ""}`;
+const PO_CLOSED_KEY = "rr.poOpen";
+
+async function renderPlayoffs() {
+  const out = $("poOut"), st = (m, e) => { $("poStatus").textContent = m; $("poStatus").classList.toggle("err", !!e); };
+  if (!S || !S.leagues.length) { out.replaceChildren(); st("Load your teams first."); return; }
+  if (!PO || PO.key !== S.loadedAt) PO = { key: S.loadedAt, data: new Map() };
+  const leagues = S.leagues.filter((L) => L.platform === "sleeper");
+  const others = S.leagues.length - leagues.length;
+  if (!leagues.length) { out.replaceChildren(); st("Playoff odds are available for Sleeper leagues."); return; }
+  const run = ++poRun;
+  if (leagues.some((L) => !PO.data.has(L.id))) st(`Simulating the rest of the season in ${leagues.length} league${leagues.length === 1 ? "" : "s"}…`);
+  // A few leagues at a time, to go easy on Sleeper.
+  let k = 0;
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    while (k < leagues.length) {
+      const L = leagues[k++];
+      if (!PO.data.has(L.id)) PO.data.set(L.id, await playoffData(L).catch((e) => ({ err: "Couldn't load this league: " + e.message })));
+    }
+  }));
+  if (run !== poRun) return;
+  let open = new Set();
+  try { open = new Set(JSON.parse(store.get(PO_CLOSED_KEY) || "[]")); } catch {}
+  const items = leagues.map((L) => ({ L, d: PO.data.get(L.id) }));
+  const myPct = (x) => (x.d.rows ? (x.d.rows.find((r) => r.mine) || { pct: -1 }).pct : -2);
+  items.sort((a, b) => myPct(b) - myPct(a) || a.L.name.localeCompare(b.L.name));
+  out.replaceChildren(...items.map(({ L, d }) => {
+    const me = d.rows && d.rows.find((r) => r.mine);
+    const det = h("details", { class: "po-league", "data-league": L.id, open: open.has(L.id) ? "" : null },
+      h("summary", {},
+        h("span", { class: "adv-title" }, leagueRef(L),
+          h("span", { class: "p-sub" }, d.err ? d.err : me ? `${me.name} · ${recText(me)} · ${me.pf.toFixed(1)} pts` + (d.weeksLeft ? ` · ${d.weeksLeft} week${d.weeksLeft === 1 ? "" : "s"} left` : " · regular season over") : "")),
+        me ? h("span", { class: "po-pct " + pctClass(me.pct) }, pctText(me.pct), h("small", {}, "playoffs")) : h("span", {})),
+      d.rows ? h("div", { class: "po-body" },
+        h("div", { class: "p-sub" }, `Top ${d.spots} make the playoffs (starting Week ${d.start})` + (d.divisions ? ", division winners included" : "") + (d.median ? ". Teams also play the weekly median" : "") + "."),
+        h("div", { class: "tbl-wrap" }, h("table", { class: "po-table" },
+          h("thead", {}, h("tr", {}, h("th", {}, "Team"), h("th", { class: "num" }, "Playoffs"), h("th", { class: "num" }, "Record"), h("th", { class: "num" }, "Pts"), h("th", { class: "num" }, "Avg"), h("th", { class: "num" }, "Proj W"))),
+          h("tbody", {}, d.rows.map((r) => h("tr", { class: r.mine ? "mine" : null },
+            h("td", { class: "po-team" }, r.name, r.mine ? h("span", { class: "pill you" }, "You") : null),
+            h("td", { class: "num" }, h("span", { class: "po-cell" }, h("span", { class: "po-bar" }, h("span", { class: "po-fill " + pctClass(r.pct), style: `width:${Math.max(2, r.pct)}%` })), h("b", {}, pctText(r.pct)))),
+            h("td", { class: "num" }, recText(r)), h("td", { class: "num" }, r.pf.toFixed(1)), h("td", { class: "num" }, r.avg.toFixed(1)), h("td", { class: "num" }, r.projWins.toFixed(1)))))))) : null);
+    det.addEventListener("toggle", () => {
+      let o = new Set(); try { o = new Set(JSON.parse(store.get(PO_CLOSED_KEY) || "[]")); } catch {}
+      if (det.open) o.add(L.id); else o.delete(L.id);
+      store.set(PO_CLOSED_KEY, JSON.stringify([...o]));
+    });
+    return det;
+  }));
+  st(`Your chance to make the playoffs in each league, best first. Based on ${PO_SIMS.toLocaleString()} simulations of the rest of each regular season, using each team's scoring average so far and the league's schedule. Ties are broken by points scored. Tap a league to see every team.` + (others ? ` Yahoo and ESPN leagues aren't included yet.` : ""));
+}
+
+function renderAll() { renderAccounts(); renderMeta(); renderAlert(); renderAdvice(); renderSearch(); renderInjuries(); renderExposure(); fillLeagueSelect(); if (!$("panel-waivers").hidden) renderWaivers(); if (!$("panel-playoffs").hidden) renderPlayoffs(); }
 
 function selectTab(name) {
   for (const t of document.querySelectorAll(".tab")) t.setAttribute("aria-selected", String(t.dataset.tab === name));
-  for (const n of ["lookup", "injuries", "exposure", "waivers"]) $("panel-" + n).hidden = n !== name;
+  for (const n of ["lookup", "injuries", "exposure", "waivers", "playoffs"]) $("panel-" + n).hidden = n !== name;
   store.set("rr.tab", name);
   if (name === "waivers") renderWaivers();
+  if (name === "playoffs") renderPlayoffs();
 }
 
 async function run(forcePlayers) {
@@ -1248,7 +1401,7 @@ $("wwSnap").checked = store.get("rr.wwSnap") === "1";
 $("wwSnap").addEventListener("change", renderWaivers);
 $("wwCollapse").addEventListener("click", () => setAllOpen(false));
 $("wwExpand").addEventListener("click", () => setAllOpen(true));
-selectTab(["lookup", "injuries", "exposure", "waivers"].includes(store.get("rr.tab")) ? store.get("rr.tab") : "lookup");
+selectTab(["lookup", "injuries", "exposure", "waivers", "playoffs"].includes(store.get("rr.tab")) ? store.get("rr.tab") : "lookup");
 const saved = store.get("rr.username");
 if (saved) $("username").value = saved;
 run(false);
