@@ -202,6 +202,9 @@ button.chip.unhide:hover { background: var(--line); }
 .po-bar { display: inline-block; width: 40px; height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; }
 .po-fill { display: block; height: 100%; border-radius: 3px; }
 .po-fill.good { background: var(--accent); } .po-fill.mid { background: var(--warn); } .po-fill.low { background: var(--danger); }
+.pill.soon { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
+.pill.soon-now { background: var(--accent); color: var(--accent-ink); }
+.pill.soon-tomorrow { background: transparent; }
 .pill.rookie { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
 .pill.proj { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
 .alert-link { color: var(--danger); font-size: 13px; font-weight: 600; }
@@ -493,19 +496,35 @@ function resolve(ref, info, players, extra) {
 
 // From Sleeper's schedule: NFL teams with no game this week (byes), and teams whose game has
 // already started this week (their players are locked in lineups). Empty if it can't be read.
+// Teams playing soon. Sleeper's schedule has game dates (US Eastern) but no kickoff times, so this marks
+// games in progress ("now"), and games dated today or tomorrow in Eastern time.
+function easternDate(ms) { return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(ms)); }
+function gamesSoon(games) {
+  const today = easternDate(Date.now()), tomorrow = easternDate(Date.now() + 86400000);
+  const soon = new Map(), rank = { now: 0, today: 1, tomorrow: 2 };
+  for (const g of games) {
+    const when = g.status === "in_game" ? "now" : g.status === "complete" ? null : g.date === today ? "today" : g.date === tomorrow ? "tomorrow" : null;
+    if (!when) continue;
+    for (const t of [g.home, g.away]) if (!soon.has(t) || rank[when] < rank[soon.get(t)]) soon.set(t, when);
+  }
+  return soon;
+}
+
 async function loadSchedule(nfl) {
-  const none = { byes: new Set(), locked: new Set() };
+  const none = { byes: new Set(), locked: new Set(), soon: new Map() };
   if (nfl.season_type !== "regular" || !nfl.week) return none;
   try {
     const r = await fetch(`https://api.sleeper.app/schedule/nfl/regular/${nfl.league_season || nfl.season}`);
     const games = await r.json();
     if (!Array.isArray(games)) return none;
+    const soon = gamesSoon(games);
     const week = games.filter((g) => g.week === nfl.week);
-    if (!week.length) return none;
+    if (!week.length) return Object.assign({}, none, { soon });
     const playing = new Set(week.flatMap((g) => [g.home, g.away]));
     return {
       byes: new Set(games.flatMap((g) => [g.home, g.away]).filter((t) => !playing.has(t))),
       locked: new Set(week.filter((g) => g.status && g.status !== "pre_game").flatMap((g) => [g.home, g.away])),
+      soon,
     };
   } catch { return none; }
 }
@@ -555,7 +574,7 @@ async function load(username, forcePlayers) {
     for (const x of extStatus.get(pid) || []) if (sev(x.s) > sev(best.s)) best = x;
     merged.set(pid, Object.assign({}, base, best));
   }
-  return { nfl, byes: sched.byes, locked: sched.locked, proj, season: nfl.league_season || nfl.season, week: nfl.week || 0, sources, leagues, players: players.data, extra, merged, playersTs: players.ts, mineIdx, vsIdx, loadedAt: Date.now() };
+  return { nfl, byes: sched.byes, locked: sched.locked, soon: sched.soon || new Map(), proj, season: nfl.league_season || nfl.season, week: nfl.week || 0, sources, leagues, players: players.data, extra, merged, playersTs: players.ts, mineIdx, vsIdx, loadedAt: Date.now() };
 }
 
 // ---------- rendering ----------
@@ -578,8 +597,12 @@ function otherProblems(pid) {
 }
 // The most serious reason (3 = won't play, 2 = unlikely, 0 = fine).
 function worst(pid) { return Math.max(sev(P(pid).s), ...otherProblems(pid).map((x) => x.sev)); }
+function soonPill(pid) {
+  const t = P(pid).t, when = t && S.soon && S.soon.get(t);
+  return when ? h("span", { class: "pill soon soon-" + when }, { now: "Playing now", today: "Plays today", tomorrow: "Plays tomorrow" }[when]) : null;
+}
 function statusPills(pid) {
-  return [statusPill(P(pid)), ...otherProblems(pid).map((x) => h("span", { class: "pill sev-high" + (x.label === "Bye week" ? " bye" : "") }, x.label))];
+  return [soonPill(pid), statusPill(P(pid)), ...otherProblems(pid).map((x) => h("span", { class: "pill sev-high" + (x.label === "Bye week" ? " bye" : "") }, x.label))];
 }
 function rolePill(u) {
   if (u.role === "start") return h("span", { class: "pill start" }, "Starting" + (u.slot ? " · " + u.slot : ""));
