@@ -12,11 +12,12 @@ const players = {
   "104": { full_name: "Old Timer", position: "WR", team: null },
   "105": { full_name: "Quincy Backup", position: "QB", team: "NO", injury_status: "Questionable" },
   "KC": { first_name: "Kansas City", last_name: "Chiefs", position: "DEF", team: "KC" },
+  SEA: { first_name: "Seattle", last_name: "Seahawks", position: "DEF", team: "SEA" }, DAL: { first_name: "Dallas", last_name: "Cowboys", position: "DEF", team: "DAL" }, BUF: { first_name: "Buffalo", last_name: "Bills", position: "DEF", team: "BUF" },
 };
 // Weekly stats: week -> pid -> stats
 const W = {
   1: { "100": { gp: 1, pts_std: 10, rec: 4, rec_yd: 60, rec_td: 1, off_snp: 41, tm_off_snp: 62 }, "101": { gp: 1, pts_std: 2, rec: 2, rec_yd: 20, off_snp: 12, tm_off_snp: 70 }, "102": { gp: 1, pts_std: 20, rec: 8, rec_yd: 140, rec_td: 1 }, "105": { gp: 1, pts_std: 15, pass_yd: 250, pass_td: 1 }, "104": { gp: 1, pts_std: 30, rec: 10 } },
-  2: { "100": { gp: 1, pts_std: 6, rec: 6, rec_yd: 60, off_snp: 55, tm_off_snp: 60 }, "101": { gp: 1, pts_std: 12, rec: 5, rec_yd: 60, rec_td: 1, off_snp: 44, tm_off_snp: 66 }, "103": { gp: 1, pts_std: 8, rush_yd: 80 }, "102": { gp: 0 } },
+  2: { SEA: { pts_std: 5, fan_pts_allow_wr: 45, fan_pts_allow_qb: 10 }, DAL: { pts_std: 4, fan_pts_allow_rb: 30 }, BUF: { pts_std: 8, fan_pts_allow_wr: 8 }, KC: { pts_std: 6, fan_pts_allow_rb: 5, fan_pts_allow_qb: 30 }, "100": { gp: 1, pts_std: 6, rec: 6, rec_yd: 60, off_snp: 55, tm_off_snp: 60 }, "101": { gp: 1, pts_std: 12, rec: 5, rec_yd: 60, rec_td: 1, off_snp: 44, tm_off_snp: 66 }, "103": { gp: 1, pts_std: 8, rush_yd: 80 }, "102": { gp: 0 } },
   3: { "100": { gp: 1, pts_std: 2, rec: 1, rec_yd: 20, off_snp: 20, tm_off_snp: 64 }, "101": { gp: 1, pts_std: 14, rec: 7, rec_yd: 80, rec_td: 1, off_snp: 61, tm_off_snp: 63 }, "103": { gp: 1, pts_std: 12, rush_yd: 120 }, "KC": { pts_std: 9, def_td: 1 } },
 };
 function sleeper(url) {

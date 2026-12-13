@@ -206,7 +206,8 @@ button.chip.unhide:hover { background: var(--line); }
 .pill.soon-now { background: var(--accent); color: var(--accent-ink); }
 .pill.soon-tomorrow { background: transparent; }
 .pill.trend { background: transparent; border: 1px solid currentColor; }
-.ww-opp { white-space: nowrap; margin-top: 2px; }
+.ww-opp { margin-top: 2px; }
+.nw { white-space: nowrap; }
 .pill.trend.up { color: var(--accent); }
 .pill.trend.down { color: var(--danger); }
 .adv-match { margin-top: -1px; }
@@ -1074,18 +1075,19 @@ function computeDvp() {
 }
 const ordinal = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th");
 // "Wk 14 @ KC · KC 3rd toughest vs RB" (rank 1 = allows the most points = easiest matchup).
-function matchupLine(pid) {
+function matchupLine(pid, extra = "") {
   const p = P(pid);
   if (!p.t || p.t === "FA" || !S.opp) return null;
   const o = S.opp.get(p.t);
-  if (!o) return S.byes && S.byes.has(p.t) ? h("div", { class: "p-sub adv-match" }, `Wk ${S.week} bye`) : null;
+  const cls0 = "p-sub adv-match " + extra;
+  if (!o) return S.byes && S.byes.has(p.t) ? h("div", { class: cls0 }, h("span", { class: "nw" }, `Wk ${S.week} bye`)) : null;
   const opp = S.oppTeam.get(p.t), g = cpos(S.players[pid] || S.extra[pid]);
   const r = WW && WW.dvp && WW.dvp[g] && WW.dvp[g].by.get(opp), n = r && WW.dvp[g].n;
-  if (!r) return h("div", { class: "p-sub adv-match" }, `Wk ${S.week} ${o}`);
+  if (!r) return h("div", { class: cls0 }, h("span", { class: "nw" }, `Wk ${S.week} ${o}`));
   const easy = r.rank <= n / 2, place = easy ? `${ordinal(r.rank)} easiest` : `${ordinal(n + 1 - r.rank)} toughest`;
   const cls = r.rank <= Math.round(n / 4) ? " good" : r.rank > n - Math.round(n / 4) ? " bad" : "";
-  return h("div", { class: "p-sub adv-match", title: `${opp} allows ${r.avg.toFixed(1)} fantasy points per game to ${g}s (rank ${r.rank} of ${n}, 1 = most allowed)` },
-    `Wk ${S.week} ${o} · `, h("span", { class: "match-rank" + cls }, `${opp} ${place} vs ${g}`));
+  return h("div", { class: cls0, title: `${opp} allows ${r.avg.toFixed(1)} fantasy points per game to ${g}s (rank ${r.rank} of ${n}, 1 = most allowed)` },
+    h("span", { class: "nw" }, `Wk ${S.week} ${o}`), " · ", h("span", { class: "match-rank" + cls }, `${opp} ${place} vs ${g}`));
 }
 // Load the season's stats in the background once, then redraw the suggestions with matchup ranks.
 function ensureDvp() {
@@ -1204,7 +1206,6 @@ function trendPill(pid) {
     d ? h("span", { class: "pill trend down", title: `Dropped in ${d.toLocaleString()} leagues ${tip}` }, `▼ −${bigNum(d)} drops`) : null,
   ];
 }
-const oppText = (p) => { if (!p || !p.t || p.t === "FA" || !S.opp) return ""; const o = S.opp.get(p.t); return o ? `Wk ${S.week} ${o}` : S.byes && S.byes.has(p.t) ? `Wk ${S.week} bye` : ""; };
 
 function rankLeague(det, N, X, L, compare, rookies, skipLow) {
   const hidden = new Set(wwHidden(L));
@@ -1307,7 +1308,7 @@ function leagueBlock(L, det, err, N, X, compare, rookies, skipLow) {
         return h("tr", { class: r.mine ? "mine" : null },
           h("td", { class: "rank num" }, r.mine ? "" : ++rank),
           h("td", { class: "who" }, h("div", {}, nameBtn(r.pid), " ", h("span", { class: "p-sub" }, [cposAll(S.players[r.pid] || S.extra[r.pid]).join("/") || p.p, p.t].filter(Boolean).join(" · "))),
-            oppText(p) ? h("div", { class: "p-sub ww-opp" }, oppText(p)) : null,
+            matchupLine(r.pid, "ww-opp"),
             ageExp(p) ? h("div", { class: "p-sub ww-age" + (p.r ? " is-rookie" : "") }, ageExp(p)) : null,
             h("div", { class: "tags" }, tags, trendPill(r.pid), statusPills(r.pid), ignore)),
           h("td", { class: "num avg" }, r.avg == null ? "—" : r.avg.toFixed(1),
@@ -1341,6 +1342,7 @@ async function renderWaivers() {
   try {
     if (!WW.weeks) st("Downloading this season's weekly stats. The first time takes a little while…");
     const [weeks] = await Promise.all([ensureWeeks(), WW.trend ? null : loadTrending().then((t) => { WW.trend = t; })]);
+    if (!WW.dvp) WW.dvp = computeDvp();
     if (run !== wwRun) return;
     if (!weeks.length) { out.replaceChildren(); st("Stats appear once the regular season starts."); return; }
     st("Checking who's available in each league…");
