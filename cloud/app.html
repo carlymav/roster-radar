@@ -1121,13 +1121,16 @@ async function loadTrending() {
   return { up, down };
 }
 const bigNum = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "k" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n));
+// Players can be on both lists (e.g. picked up in some leagues while being dropped in others), so show each count
+// separately, the way the Sleeper app's trending adds and drops lists do.
 function trendPill(pid) {
   const tr = WW && WW.trend; if (!tr) return null;
   const a = tr.up.get(pid) || 0, d = tr.down.get(pid) || 0;
-  if (!a && !d) return null;
-  const upward = a >= d;
-  return h("span", { class: "pill trend " + (upward ? "up" : "down"), title: `${a.toLocaleString()} adds and ${d.toLocaleString()} drops in Sleeper leagues in the last 24 hours` },
-    upward ? `▲ ${bigNum(a)} adds` : `▼ ${bigNum(d)} drops`);
+  const tip = "in Sleeper leagues in the last 24 hours";
+  return [
+    a ? h("span", { class: "pill trend up", title: `Added in ${a.toLocaleString()} leagues ${tip}` }, `▲ +${bigNum(a)} adds`) : null,
+    d ? h("span", { class: "pill trend down", title: `Dropped in ${d.toLocaleString()} leagues ${tip}` }, `▼ −${bigNum(d)} drops`) : null,
+  ];
 }
 const oppText = (p) => { if (!p || !p.t || p.t === "FA" || !S.opp) return ""; const o = S.opp.get(p.t); return o ? `Wk ${S.week} ${o}` : S.byes && S.byes.has(p.t) ? `Wk ${S.week} bye` : ""; };
 
@@ -1274,7 +1277,7 @@ async function renderWaivers() {
     // Rookies only: available lists show rookies, and all of your own players are shown for comparison.
     const rookies = $("wwRook").checked, compare = $("wwMine").checked || rookies, skipLow = $("wwSnap").checked;
     out.replaceChildren(...res.map((x) => leagueBlock(x.L, x.d, x.err, N, X, compare, rookies, skipLow)));
-    st((rookies ? "Showing available rookies only, with all of your players for comparison. " : "") + `Ranked by average points over each player's last ${X} game${X === 1 ? "" : "s"} played (bye weeks and missed games are skipped${skipLow ? `, and so are games where they were on under ${MIN_SNAP}% of snaps` : ""}). Recent games run newest first. The smaller percentages are snap share: the percent of the team's offensive or defensive snaps the player was on. ▲ adds / ▼ drops mark players trending in Sleeper leagues in the last 24 hours. Stats from ${S.season} weeks 1–${weeks[0].week}.`);
+    st((rookies ? "Showing available rookies only, with all of your players for comparison. " : "") + `Ranked by average points over each player's last ${X} game${X === 1 ? "" : "s"} played (bye weeks and missed games are skipped${skipLow ? `, and so are games where they were on under ${MIN_SNAP}% of snaps` : ""}). Recent games run newest first. The smaller percentages are snap share: the percent of the team's offensive or defensive snaps the player was on. ▲ adds and ▼ drops mark players among the 100 most added or dropped in Sleeper leagues in the last 24 hours (some are on both lists). Stats from ${S.season} weeks 1–${weeks[0].week}.`);
   } catch (e) {
     if (run === wwRun) st("Couldn't download weekly stats from Sleeper. Try again in a minute.", true);
   }

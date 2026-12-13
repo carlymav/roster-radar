@@ -81,7 +81,7 @@ console.log("after reload -> Work:", await wr("Work League"));
 await pg.click(".ww-hidden .unhide"); await pg.waitForTimeout(300);
 console.log("after unhide -> Work:", await wr("Work League"), "| chips left:", await pg.$$eval(".ww-hidden", (h) => h.length));
 await pg.fill("#wwN", "3"); await pg.selectOption("#wwLeague", "sleeper:L1"); await pg.waitForTimeout(400);
-console.log("opp+trend:", await pg.$$eval(".ww-league tbody tr:not(.mine)", (rs) => [...new Set(rs.map((r) => r.querySelector(".p-name").textContent + " [" + r.querySelector("td.who .p-sub").textContent + " / " + ((r.querySelector(".ww-opp") || {}).textContent || "") + "] " + ((r.querySelector(".pill.trend") || {}).textContent || "no trend")))].join(" | ")));
+console.log("opp+trend:", await pg.$$eval(".ww-league tbody tr:not(.mine)", (rs) => [...new Set(rs.map((r) => r.querySelector(".p-name").textContent + " [" + r.querySelector("td.who .p-sub").textContent + " / " + ((r.querySelector(".ww-opp") || {}).textContent || "") + "] " + ([...r.querySelectorAll(".pill.trend")].map((x) => x.textContent).join(" + ") || "no trend")))].join(" | ")));
 if (SHOTS) await pg.screenshot({ path: SHOTS + "/trend.png", fullPage: true });
 console.log("errors:", errs);
 await b.close(); srv.close();
