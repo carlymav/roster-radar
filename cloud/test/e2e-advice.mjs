@@ -6,6 +6,7 @@ const players = {
   q1: P("Starting Qb", "QB", "KC"), q2: P("Bench Qb", "QB", "BUF"), w1: P("Starting Wr", "WR", "MIA", { injury_status: "Questionable", injury_body_part: "Hamstring" }), w3: P("Superflex Wr", "WR", "SEA"),
   r1: P("Locked Rb", "RB", "LCK"), r2: P("Bench Rb", "RB", "DET"), t1: P("Flex Te", "TE", "CHI"), w4: P("Ir Wr", "WR", "GB", { injury_status: "IR", injury_body_part: "Knee" }),
   l1: P("Starting Lb", "LB", "PHI", { fantasy_positions: ["LB"] }), l2: P("Taxi Lb", "LB", "DAL", { fantasy_positions: ["LB"] }), d1: P("Flex Dl", "DE", "NYG", { fantasy_positions: ["DL"] }),
+  ...Object.fromEntries(["KC", "BUF", "MIA", "SEA", "DET", "CHI", "GB", "PHI", "DAL", "NYG", "TB", "NO"].map((t) => [t, { first_name: t, last_name: "D/ST", position: "DEF", team: t }])),
   x1: P("Locked Bench Wr", "WR", "LCK"), k1: P("Weak Kicker", "K", "KC"), k2: P("Strong Kicker", "K", "BUF"), z1: P("Tiny Edge Wr", "WR", "TB"), z2: P("Tiny Edge Starter", "WR", "NO"),
 };
 const proj = {
@@ -15,10 +16,15 @@ const proj = {
 const scoring = { pass_yd: 0.04, rec_yd: 0.1, rush_yd: 0.1, idp_tkl_solo: 1, fgm: 3 };
 function sleeper(url) {
   const u = new URL(url), p = u.pathname.replace("/v1", "");
-  if (u.pathname.startsWith("/schedule/")) return [{ week: 13, home: "LCK", away: "OPP", status: "in_game" }, ...["KC BUF", "MIA SEA", "DET CHI", "GB PHI", "DAL NYG", "TB NO"].map((x) => ({ week: 13, home: x.split(" ")[0], away: x.split(" ")[1], status: "pre_game" }))];
+  if (u.pathname.startsWith("/schedule/")) return [{ week: 12, home: "DAL", away: "NYG", status: "complete" }, { week: 12, home: "PHI", away: "GB", status: "complete" }, { week: 13, home: "LCK", away: "OPP", status: "in_game" }, ...["KC BUF", "MIA SEA", "DET CHI", "GB PHI", "DAL NYG", "TB NO"].map((x) => ({ week: 13, home: x.split(" ")[0], away: x.split(" ")[1], status: "pre_game" }))];
   if (p === "/state/nfl") return { season: "2026", week: 13, season_type: "regular" };
   if (p === "/players/nfl") return players;
   if (p === "/projections/nfl/regular/2026/13") return proj;
+  // Week 12 results: defenses' points allowed by position, plus linebacker stats for IDP matchups.
+  if (p === "/stats/nfl/regular/2026/12") return {
+    CHI: { pts_std: 3, fan_pts_allow_rb: 35, fan_pts_allow_qb: 20 }, KC: { pts_std: 9, fan_pts_allow_rb: 12, fan_pts_allow_qb: 5 }, GB: { pts_std: 4, fan_pts_allow_rb: 20, fan_pts_allow_qb: 18 },
+    NYG: { pts_std: 2, fan_pts_allow_rb: 25, fan_pts_allow_qb: 25 }, SEA: { pts_std: 6, fan_pts_allow_rb: 8, fan_pts_allow_wr: 40 }, MIA: { pts_std: 7, fan_pts_allow_wr: 10 },
+    l2: { gp: 1, idp_tkl_solo: 10 }, l1: { gp: 1, idp_tkl_solo: 2 } };
   if (p === "/user/me") return { user_id: "U1" };
   if (p.startsWith("/user/U1/leagues")) return [
     { league_id: "A", name: "Big League", status: "in_season", settings: { type: 2, taxi_slots: 4, taxi_years: 3, taxi_allow_vets: 0, taxi_deadline: 0 }, scoring_settings: scoring, roster_positions: ["QB", "RB", "WR", "FLEX", "SUPER_FLEX", "LB", "IDP_FLEX", "BN", "BN", "BN", "IR", "TAXI"] },
@@ -49,6 +55,8 @@ if (SHOTS) await pg.screenshot({ path: SHOTS + "/advice.png", fullPage: true });
 const sec = async (label, league = "Big League") => T(await pg.$$eval(".adv-league", (ls, [l, lg]) => { const L = ls.find((x) => x.querySelector(".adv-lname b").textContent === lg); if (!L) return "none"; const g = [...L.querySelectorAll(".adv-group")].find((x) => x.querySelector(".adv-ghead b").textContent === l); return g ? [...g.querySelectorAll(".adv-player")].map((r) => r.querySelector(".p-name").textContent + " " + r.querySelector(".adv-proj").textContent).join(", ") : "none"; }, [label, league]));
 const open = () => pg.$$eval("details.adv-league", (d) => d.map((x) => x.querySelector(".adv-lname b").textContent + (x.open ? "+" : "-")).join(" "));
 console.log("taxi lines:", await pg.$$eval(".adv-league > summary", (s) => s.map((x) => (x.querySelector(".adv-taxi") || {}).textContent || "(none)")));
+await pg.waitForFunction(() => document.querySelector(".adv-match .match-rank"), null, { timeout: 15000 });
+console.log("matchups:", await pg.$$eval(".adv-league:first-of-type .adv-stack .adv-player", (rs) => rs.map((r) => r.querySelector(".p-name").textContent + " → " + ((r.querySelector(".adv-match") || {}).textContent || "none") + ((r.querySelector(".match-rank.good") && " [green]") || (r.querySelector(".match-rank.bad") && " [red]") || ""))));
 console.log("summaries:", await pg.$$eval(".adv-league > summary", (s) => s.map((x) => x.innerText.replace(/\s+/g, " "))));
 console.log("Big League -> Starting:", await sec("Starting"), "| Bench:", await sec("Bench"));
 console.log("ignore buttons only on bench:", await pg.$$eval(".adv-group", (gs) => gs.map((g) => g.querySelector(".adv-ghead b").textContent + "=" + g.querySelectorAll(".ignore").length).join(" ")));

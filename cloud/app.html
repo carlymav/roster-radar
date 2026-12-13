@@ -209,6 +209,10 @@ button.chip.unhide:hover { background: var(--line); }
 .ww-opp { white-space: nowrap; margin-top: 2px; }
 .pill.trend.up { color: var(--accent); }
 .pill.trend.down { color: var(--danger); }
+.adv-match { margin-top: -1px; }
+.match-rank { font-weight: 600; color: var(--ink); }
+.match-rank.good { color: var(--accent); }
+.match-rank.bad { color: var(--danger); }
 .pill.rookie { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
 .pill.proj { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
 .alert-link { color: var(--danger); font-size: 13px; font-weight: 600; }
@@ -515,7 +519,7 @@ function gamesSoon(games) {
 }
 
 async function loadSchedule(nfl) {
-  const none = { byes: new Set(), locked: new Set(), soon: new Map(), opp: new Map() };
+  const none = { byes: new Set(), locked: new Set(), soon: new Map(), opp: new Map(), oppTeam: new Map(), games: [] };
   if (nfl.season_type !== "regular" || !nfl.week) return none;
   try {
     const r = await fetch(`https://api.sleeper.app/schedule/nfl/regular/${nfl.league_season || nfl.season}`);
@@ -531,6 +535,8 @@ async function loadSchedule(nfl) {
       soon,
       // This week's opponent for each team: "@ KC" when away, "vs KC" at home.
       opp: new Map(week.flatMap((g) => [[g.home, "vs " + g.away], [g.away, "@ " + g.home]])),
+      oppTeam: new Map(week.flatMap((g) => [[g.home, g.away], [g.away, g.home]])),
+      games,
     };
   } catch { return none; }
 }
@@ -580,7 +586,7 @@ async function load(username, forcePlayers) {
     for (const x of extStatus.get(pid) || []) if (sev(x.s) > sev(best.s)) best = x;
     merged.set(pid, Object.assign({}, base, best));
   }
-  return { nfl, byes: sched.byes, locked: sched.locked, soon: sched.soon || new Map(), opp: sched.opp || new Map(), proj, season: nfl.league_season || nfl.season, week: nfl.week || 0, sources, leagues, players: players.data, extra, merged, playersTs: players.ts, mineIdx, vsIdx, loadedAt: Date.now() };
+  return { nfl, byes: sched.byes, locked: sched.locked, soon: sched.soon || new Map(), opp: sched.opp || new Map(), oppTeam: sched.oppTeam || new Map(), games: sched.games || [], proj, season: nfl.league_season || nfl.season, week: nfl.week || 0, sources, leagues, players: players.data, extra, merged, playersTs: players.ts, mineIdx, vsIdx, loadedAt: Date.now() };
 }
 
 // ---------- rendering ----------
@@ -808,6 +814,7 @@ function setAllAdvOpen(open) {
 }
 
 function renderAdvice() {
+  ensureDvp();
   const box = $("advice"); box.replaceChildren();
   if (!S || !S.proj) return;
   const items = S.leagues.map((L) => ({ L, a: lineupAdvice(L) })).filter((x) => x.a).sort((x, y) => y.a.gain - x.a.gain);
@@ -826,6 +833,7 @@ function renderAdvice() {
       h("div", { class: "adv-info" },
         h("div", { class: "adv-name" }, nameBtn(x.pid), h("span", { class: "p-sub" }, [p.p, p.t].filter(Boolean).join(" · "))),
         ageExp(p) ? h("div", { class: "p-sub adv-age" }, ageExp(p)) : null,
+        matchupLine(x.pid),
         h("div", { class: "adv-tags" }, x.role === "ir" ? h("span", { class: "pill ir" }, "IR slot") : x.role === "taxi" ? h("span", { class: "pill taxi" }, "Taxi") : null, statusPills(x.pid))),
       h("div", { class: "adv-proj" }, x.proj.toFixed(1)),
       h("div", { class: "adv-act" }, benched ? h("button", { type: "button", class: "ignore", title: "Don't suggest starting this player this week", onclick: () => setIgnored(L, x.pid, true) }, "Ignore") : null));
@@ -1030,8 +1038,72 @@ async function loadWeek(season, week, current) {
   if (!current) idb.set(key, data);
   return data;
 }
+// ---------- matchups: how many fantasy points each NFL team allows to each position ----------
+// QB/RB/WR/TE/K/DEF come straight from Sleeper (each team defense's weekly "fan_pts_allow_*" stats).
+// For DL/LB/DB, add up the IDP points scored against each offense (using each defender's current team).
+const ALLOW_KEY = { QB: "fan_pts_allow_qb", RB: "fan_pts_allow_rb", WR: "fan_pts_allow_wr", TE: "fan_pts_allow_te", K: "fan_pts_allow_k", DEF: "fan_pts_allow_def" };
+function computeDvp() {
+  const allow = {};
+  const add = (pos, team, pts) => { const m = (allow[pos] = allow[pos] || {}); const v = (m[team] = m[team] || { pts: 0, g: 0 }); v.pts += pts; v.g++; };
+  const oppByWeek = new Map();
+  for (const g of S.games || []) {
+    if (!oppByWeek.has(g.week)) oppByWeek.set(g.week, new Map());
+    oppByWeek.get(g.week).set(g.home, g.away).set(g.away, g.home);
+  }
+  for (const { week, data } of WW.weeks || []) {
+    const idp = {};
+    for (const [pid, st] of Object.entries(data)) {
+      const p = S.players[pid];
+      if (!p) continue;
+      if (p.p === "DEF") { for (const [pos, k] of Object.entries(ALLOW_KEY)) add(pos, pid, st[k] || 0); continue; }
+      const g = cpos(p);
+      if (!IDP.has(g)) continue;
+      const opp = oppByWeek.get(week) && oppByWeek.get(week).get(p.t);
+      if (!opp) continue;
+      idp[g] = idp[g] || {};
+      idp[g][opp] = (idp[g][opp] || 0) + idpPoints(st);
+    }
+    for (const [g, m] of Object.entries(idp)) for (const [team, pts] of Object.entries(m)) add(g, team, pts);
+  }
+  const ranks = {};
+  for (const [pos, m] of Object.entries(allow)) {
+    const list = Object.entries(m).filter(([, v]) => v.g).map(([t, v]) => [t, v.pts / v.g]).sort((a, b) => b[1] - a[1]);
+    ranks[pos] = { n: list.length, by: new Map(list.map(([t, avg], i) => [t, { rank: i + 1, avg }])) };
+  }
+  return ranks;
+}
+const ordinal = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th");
+// "Wk 14 @ KC · KC 3rd toughest vs RB" (rank 1 = allows the most points = easiest matchup).
+function matchupLine(pid) {
+  const p = P(pid);
+  if (!p.t || p.t === "FA" || !S.opp) return null;
+  const o = S.opp.get(p.t);
+  if (!o) return S.byes && S.byes.has(p.t) ? h("div", { class: "p-sub adv-match" }, `Wk ${S.week} bye`) : null;
+  const opp = S.oppTeam.get(p.t), g = cpos(S.players[pid] || S.extra[pid]);
+  const r = WW && WW.dvp && WW.dvp[g] && WW.dvp[g].by.get(opp), n = r && WW.dvp[g].n;
+  if (!r) return h("div", { class: "p-sub adv-match" }, `Wk ${S.week} ${o}`);
+  const easy = r.rank <= n / 2, place = easy ? `${ordinal(r.rank)} easiest` : `${ordinal(n + 1 - r.rank)} toughest`;
+  const cls = r.rank <= Math.round(n / 4) ? " good" : r.rank > n - Math.round(n / 4) ? " bad" : "";
+  return h("div", { class: "p-sub adv-match", title: `${opp} allows ${r.avg.toFixed(1)} fantasy points per game to ${g}s (rank ${r.rank} of ${n}, 1 = most allowed)` },
+    `Wk ${S.week} ${o} · `, h("span", { class: "match-rank" + cls }, `${opp} ${place} vs ${g}`));
+}
+// Load the season's stats in the background once, then redraw the suggestions with matchup ranks.
+function ensureDvp() {
+  if (!S || !S.games || !S.games.length) return;
+  const ww = getWW();
+  if (ww.dvp || ww.dvpP) return;
+  ww.dvpP = ensureWeeks().then(() => { if (WW === ww) { ww.dvp = computeDvp(); renderAdvice(); } }).catch(() => {});
+}
+function getWW() {
+  if (!WW || WW.key !== S.loadedAt) WW = { key: S.loadedAt, weeks: null, details: new Map() };
+  return WW;
+}
 async function ensureWeeks() {
   if (WW.weeks) return WW.weeks;
+  if (!WW.weeksP) WW.weeksP = loadAllWeeks();
+  return WW.weeksP;
+}
+async function loadAllWeeks() {
   const last = S.nfl.season_type === "regular" ? S.week : S.nfl.season_type === "post" ? 18 : 0;
   const todo = []; for (let w = last; w >= 1; w--) todo.push(w);
   const weeks = []; let i = 0;
@@ -1260,7 +1332,7 @@ function fillLeagueSelect() {
 async function renderWaivers() {
   const out = $("wwOut"), st = (m, e) => { $("wwStatus").textContent = m; $("wwStatus").classList.toggle("err", !!e); };
   if (!S || !S.leagues.length) { out.replaceChildren(); st("Load your teams first."); return; }
-  if (!WW || WW.key !== S.loadedAt) WW = { key: S.loadedAt, weeks: null, details: new Map() };
+  getWW();
   const N = clamp($("wwN").value, 1, 25, 5), X = clamp($("wwX").value, 1, 17, 3);
   store.set("rr.wwN", N); store.set("rr.wwX", X); store.set("rr.wwMine", $("wwMine").checked ? "1" : "0"); store.set("rr.wwRook", $("wwRook").checked ? "1" : "0"); store.set("rr.wwSnap", $("wwSnap").checked ? "1" : "0"); store.set("rr.wwLeague", $("wwLeague").value);
   const sel = $("wwLeague").value;
