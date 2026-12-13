@@ -205,6 +205,10 @@ button.chip.unhide:hover { background: var(--line); }
 .pill.soon { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
 .pill.soon-now { background: var(--accent); color: var(--accent-ink); }
 .pill.soon-tomorrow { background: transparent; }
+.pill.trend { background: transparent; border: 1px solid currentColor; }
+.ww-opp { white-space: nowrap; margin-top: 2px; }
+.pill.trend.up { color: var(--accent); }
+.pill.trend.down { color: var(--danger); }
 .pill.rookie { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
 .pill.proj { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
 .alert-link { color: var(--danger); font-size: 13px; font-weight: 600; }
@@ -511,7 +515,7 @@ function gamesSoon(games) {
 }
 
 async function loadSchedule(nfl) {
-  const none = { byes: new Set(), locked: new Set(), soon: new Map() };
+  const none = { byes: new Set(), locked: new Set(), soon: new Map(), opp: new Map() };
   if (nfl.season_type !== "regular" || !nfl.week) return none;
   try {
     const r = await fetch(`https://api.sleeper.app/schedule/nfl/regular/${nfl.league_season || nfl.season}`);
@@ -525,6 +529,8 @@ async function loadSchedule(nfl) {
       byes: new Set(games.flatMap((g) => [g.home, g.away]).filter((t) => !playing.has(t))),
       locked: new Set(week.filter((g) => g.status && g.status !== "pre_game").flatMap((g) => [g.home, g.away])),
       soon,
+      // This week's opponent for each team: "@ KC" when away, "vs KC" at home.
+      opp: new Map(week.flatMap((g) => [[g.home, "vs " + g.away], [g.away, "@ " + g.home]])),
     };
   } catch { return none; }
 }
@@ -574,7 +580,7 @@ async function load(username, forcePlayers) {
     for (const x of extStatus.get(pid) || []) if (sev(x.s) > sev(best.s)) best = x;
     merged.set(pid, Object.assign({}, base, best));
   }
-  return { nfl, byes: sched.byes, locked: sched.locked, soon: sched.soon || new Map(), proj, season: nfl.league_season || nfl.season, week: nfl.week || 0, sources, leagues, players: players.data, extra, merged, playersTs: players.ts, mineIdx, vsIdx, loadedAt: Date.now() };
+  return { nfl, byes: sched.byes, locked: sched.locked, soon: sched.soon || new Map(), opp: sched.opp || new Map(), proj, season: nfl.league_season || nfl.season, week: nfl.week || 0, sources, leagues, players: players.data, extra, merged, playersTs: players.ts, mineIdx, vsIdx, loadedAt: Date.now() };
 }
 
 // ---------- rendering ----------
@@ -1108,6 +1114,23 @@ const MIN_SNAP = 10; // "Skip games under 10% of snaps"
 // Players with no snap share (kickers, team defenses, missing data) are never skipped.
 const lowSnap = (snp, skip) => skip && snp != null && snp < MIN_SNAP;
 
+// Sleeper's 100 most-added and most-dropped players across all Sleeper leagues in the last 24 hours.
+async function loadTrending() {
+  const one = (kind) => get(`/players/nfl/trending/${kind}?lookback_hours=24&limit=100`).then((xs) => new Map((xs || []).map((x) => [String(x.player_id), x.count || 0]))).catch(() => new Map());
+  const [up, down] = await Promise.all([one("add"), one("drop")]);
+  return { up, down };
+}
+const bigNum = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "k" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n));
+function trendPill(pid) {
+  const tr = WW && WW.trend; if (!tr) return null;
+  const a = tr.up.get(pid) || 0, d = tr.down.get(pid) || 0;
+  if (!a && !d) return null;
+  const upward = a >= d;
+  return h("span", { class: "pill trend " + (upward ? "up" : "down"), title: `${a.toLocaleString()} adds and ${d.toLocaleString()} drops in Sleeper leagues in the last 24 hours` },
+    upward ? `▲ ${bigNum(a)} adds` : `▼ ${bigNum(d)} drops`);
+}
+const oppText = (p) => { if (!p || !p.t || p.t === "FA" || !S.opp) return ""; const o = S.opp.get(p.t); return o ? `Wk ${S.week} ${o}` : S.byes && S.byes.has(p.t) ? `Wk ${S.week} bye` : ""; };
+
 function rankLeague(det, N, X, L, compare, rookies, skipLow) {
   const hidden = new Set(wwHidden(L));
   // Positions come from the league's starting lineup slots. If those aren't known, fall back to the positions people roster.
@@ -1209,8 +1232,9 @@ function leagueBlock(L, det, err, N, X, compare, rookies, skipLow) {
         return h("tr", { class: r.mine ? "mine" : null },
           h("td", { class: "rank num" }, r.mine ? "" : ++rank),
           h("td", { class: "who" }, h("div", {}, nameBtn(r.pid), " ", h("span", { class: "p-sub" }, [cposAll(S.players[r.pid] || S.extra[r.pid]).join("/") || p.p, p.t].filter(Boolean).join(" · "))),
+            oppText(p) ? h("div", { class: "p-sub ww-opp" }, oppText(p)) : null,
             ageExp(p) ? h("div", { class: "p-sub ww-age" + (p.r ? " is-rookie" : "") }, ageExp(p)) : null,
-            h("div", { class: "tags" }, tags, statusPills(r.pid), ignore)),
+            h("div", { class: "tags" }, tags, trendPill(r.pid), statusPills(r.pid), ignore)),
           h("td", { class: "num avg" }, r.avg == null ? "—" : r.avg.toFixed(1),
             avgSnap(r.games) != null ? h("div", { class: "snap" }, `${avgSnap(r.games)}%`) : null),
           h("td", { class: "games" }, games));
@@ -1241,7 +1265,7 @@ async function renderWaivers() {
   const run = ++wwRun;
   try {
     if (!WW.weeks) st("Downloading this season's weekly stats. The first time takes a little while…");
-    const weeks = await ensureWeeks();
+    const [weeks] = await Promise.all([ensureWeeks(), WW.trend ? null : loadTrending().then((t) => { WW.trend = t; })]);
     if (run !== wwRun) return;
     if (!weeks.length) { out.replaceChildren(); st("Stats appear once the regular season starts."); return; }
     st("Checking who's available in each league…");
@@ -1250,7 +1274,7 @@ async function renderWaivers() {
     // Rookies only: available lists show rookies, and all of your own players are shown for comparison.
     const rookies = $("wwRook").checked, compare = $("wwMine").checked || rookies, skipLow = $("wwSnap").checked;
     out.replaceChildren(...res.map((x) => leagueBlock(x.L, x.d, x.err, N, X, compare, rookies, skipLow)));
-    st((rookies ? "Showing available rookies only, with all of your players for comparison. " : "") + `Ranked by average points over each player's last ${X} game${X === 1 ? "" : "s"} played (bye weeks and missed games are skipped${skipLow ? `, and so are games where they were on under ${MIN_SNAP}% of snaps` : ""}). Recent games run newest first. The smaller percentages are snap share: the percent of the team's offensive or defensive snaps the player was on. Stats from ${S.season} weeks 1–${weeks[0].week}.`);
+    st((rookies ? "Showing available rookies only, with all of your players for comparison. " : "") + `Ranked by average points over each player's last ${X} game${X === 1 ? "" : "s"} played (bye weeks and missed games are skipped${skipLow ? `, and so are games where they were on under ${MIN_SNAP}% of snaps` : ""}). Recent games run newest first. The smaller percentages are snap share: the percent of the team's offensive or defensive snaps the player was on. ▲ adds / ▼ drops mark players trending in Sleeper leagues in the last 24 hours. Stats from ${S.season} weeks 1–${weeks[0].week}.`);
   } catch (e) {
     if (run === wwRun) st("Couldn't download weekly stats from Sleeper. Try again in a minute.", true);
   }

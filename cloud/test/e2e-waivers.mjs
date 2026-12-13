@@ -21,6 +21,9 @@ const W = {
 };
 function sleeper(url) {
   const p = new URL(url).pathname.replace("/v1", ""); let m;
+  if (new URL(url).pathname === "/schedule/nfl/regular/2026") return [{ week: 3, home: "SEA", away: "BUF", date: "2026-09-27", status: "pre_game" }, { week: 3, home: "DAL", away: "GB", date: "2026-09-27", status: "pre_game" }, { week: 3, home: "KC", away: "MIN", date: "2026-09-27", status: "pre_game" }, { week: 2, home: "NO", away: "CIN", date: "2026-09-20", status: "complete" }];
+  if (p === "/players/nfl/trending/add") return [{ player_id: "101", count: 522920 }, { player_id: "103", count: 1200 }];
+  if (p === "/players/nfl/trending/drop") return [{ player_id: "100", count: 2480 }, { player_id: "103", count: 5100 }];
   if (p === "/state/nfl") return { season: "2026", week: 3, season_type: "regular" };
   if (p === "/players/nfl") return players;
   if ((m = p.match(/^\/stats\/nfl\/regular\/2026\/(\d+)$/))) { log.push("stats" + m[1]); return W[m[1]] || {}; }
@@ -77,5 +80,8 @@ await pg.reload(); await pg.waitForFunction(() => /Ranked by/.test(document.quer
 console.log("after reload -> Work:", await wr("Work League"));
 await pg.click(".ww-hidden .unhide"); await pg.waitForTimeout(300);
 console.log("after unhide -> Work:", await wr("Work League"), "| chips left:", await pg.$$eval(".ww-hidden", (h) => h.length));
+await pg.fill("#wwN", "3"); await pg.selectOption("#wwLeague", "sleeper:L1"); await pg.waitForTimeout(400);
+console.log("opp+trend:", await pg.$$eval(".ww-league tbody tr:not(.mine)", (rs) => [...new Set(rs.map((r) => r.querySelector(".p-name").textContent + " [" + r.querySelector("td.who .p-sub").textContent + " / " + ((r.querySelector(".ww-opp") || {}).textContent || "") + "] " + ((r.querySelector(".pill.trend") || {}).textContent || "no trend")))].join(" | ")));
+if (SHOTS) await pg.screenshot({ path: SHOTS + "/trend.png", fullPage: true });
 console.log("errors:", errs);
 await b.close(); srv.close();
