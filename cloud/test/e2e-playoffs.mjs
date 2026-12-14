@@ -13,9 +13,10 @@ const bRosters = bTeams.map(([rid, w, l, pf, div]) => ({ roster_id: rid, owner_i
 bRosters[2].owner_id = "U1";
 function sleeper(url) {
   const u = new URL(url), p = u.pathname.replace("/v1", ""); let m;
-  if (u.pathname.startsWith("/schedule/")) return [];
+  if (u.pathname.startsWith("/schedule/")) return real && existsSync(SNAP + "/schedule.json") ? J("schedule.json") : [];
+  if (p === "/projections/nfl/regular/2026/14" && real && existsSync(SNAP + "/proj14.json")) return J("proj14.json");
   if (p === "/state/nfl") return { season: "2026", week: 14, season_type: "regular" };
-  if (p === "/players/nfl") return { p1: { full_name: "Some Guy", position: "WR", team: "KC" } };
+  if (p === "/players/nfl") return { p1: { full_name: "Some Guy", position: "WR", team: "KC" }, ...(real && existsSync(SNAP + "/players.json") ? J("players.json") : {}) };
   if (p === "/user/me") return { user_id: "U1" };
   if (p.startsWith("/user/U1/leagues")) return [
     ...(real ? [{ ...realLeague, league_id: "REAL", name: "Mercedes-Benz Stadium" }] : []),
@@ -38,6 +39,16 @@ console.log("tabs fit at 375px:", await pg.$eval(".tabs", (e) => e.scrollWidth <
 await pg.click("#tab-playoffs"); await pg.waitForFunction(() => /simulations/.test(document.querySelector("#poStatus").textContent), null, { timeout: 20000 });
 console.log("summary:", await pg.$$eval(".po-league > summary", (s) => s.map((x) => x.innerText.replace(/\s+/g, " "))));
 for (const det of await pg.$$("details.po-league")) await det.evaluate((d) => (d.open = true));
+const realRows = () => pg.$$eval(".po-league", (ls) => { const l = ls.find((x) => x.querySelector(".lref-name").textContent === "Mercedes-Benz Stadium"); return l ? [...l.querySelectorAll("tbody tr")].map((r) => r.children[0].innerText.replace(/\s+/g, " ").trim() + " " + r.children[1].innerText.trim()).join(" | ") : "n/a"; });
+if (real) {
+  console.log("REAL off:", await realRows());
+  await pg.check("#poLive"); await pg.waitForFunction(() => /games in progress count/.test(document.querySelector("#poStatus").textContent), null, { timeout: 20000 });
+  for (const det of await pg.$$("details.po-league")) await det.evaluate((d) => (d.open = true));
+  console.log("REAL live:", await realRows());
+  console.log("REAL live summary:", await pg.$$eval(".po-league > summary", (s) => s.map((x) => x.innerText.replace(/\s+/g, " ")).filter((t) => /Mercedes/.test(t))));
+  await pg.uncheck("#poLive"); await pg.waitForFunction(() => /hadn't started/.test(document.querySelector("#poStatus").textContent));
+  for (const det of await pg.$$("details.po-league")) await det.evaluate((d) => (d.open = true));
+}
 console.log("tables:", await pg.$$eval(".po-league", (ls) => ls.map((l) => l.querySelector(".adv-title .lref-name").textContent + ": " + [...l.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, " ").trim()).join(" ")).join(" | "))));
 await pg.setViewportSize({ width: 375, height: 900 });
 if (SHOTS) await pg.screenshot({ path: SHOTS + "/playoffs.png", fullPage: true });

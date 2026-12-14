@@ -331,6 +331,7 @@ td.games { color: var(--muted); font-size: 13px; }
     <div id="wwOut"></div>
   </section>
   <section class="panel" id="panel-playoffs" hidden>
+    <div class="ww-controls"><label class="ww-check" for="poLive"><input type="checkbox" id="poLive">Count this week's games in progress</label></div>
     <div class="status" id="poStatus" role="status"></div>
     <div id="poOut"></div>
   </section>
@@ -1371,20 +1372,53 @@ function seeded(seedText) {
 }
 const normal = (rnd) => Math.sqrt(-2 * Math.log(rnd() || 1e-12)) * Math.cos(2 * Math.PI * rnd());
 
-async function playoffData(L) {
+// Expected final score for each team this week, from the live matchup data:
+// finished games use actual points, games not started use Sleeper's projection, games in progress use
+// the larger of points so far and the projection. "sd" is the uncertainty in what's still to be played:
+// each remaining player can swing by about 60% of their remaining projection, independently.
+function liveScores(L, raw) {
+  const status = new Map();
+  for (const g of S.games || []) if (g.week === S.week) { status.set(g.home, g.status); status.set(g.away, g.status); }
+  if (![...status.values()].some((x) => x && x !== "pre_game")) return null; // nothing has started yet
+  const score = L.src.scoring ? sleeperScorer(L.src.scoring) : null;
+  const out = new Map();
+  for (const m of raw || []) {
+    let done = 0, rest = 0, vr = 0;
+    (m.starters || []).forEach((pid, i) => {
+      if (!pid || pid === "0") return;
+      const p = S.players[pid] || {};
+      const actual = (m.starters_points && m.starters_points[i]) ?? (m.players_points && m.players_points[pid]) ?? 0;
+      const proj = S.proj && S.proj[pid] && score ? score(S.proj[pid]) : 0;
+      const stt = status.get(p.p === "DEF" ? pid : p.t);
+      if (!stt || stt === "complete") done += actual;                 // finished (or no game this week)
+      else if (stt === "pre_game") { rest += proj; vr += (0.6 * proj) ** 2; }   // still to play
+      else { const left = Math.max(actual, proj) - actual; done += actual; rest += left; vr += (0.6 * left) ** 2; } // in progress
+    });
+    out.set(m.roster_id, { expected: done + rest, sd: Math.sqrt(vr) });
+  }
+  return out;
+}
+
+async function playoffData(L, live) {
   const st = L.src.settings || {}, start = st.playoff_week_start || 0, spots = st.playoff_teams || 0;
   const teams = L.src.teams || [];
   if (!start || !spots || teams.length < 2) return { err: "This league doesn't have playoffs set up." };
-  const week = S.nfl.season_type === "regular" ? Math.max(S.week, 1) : S.nfl.season_type === "post" ? start : 1;
+  let week = S.nfl.season_type === "regular" ? Math.max(S.week, 1) : S.nfl.season_type === "post" ? start : 1;
+  // Never re-simulate a week Sleeper has already counted in the standings.
+  if (st.last_scored_leg >= week) week = st.last_scored_leg + 1;
   const weeks = []; for (let w = week; w < start; w++) weeks.push(w);
   // Remaining head-to-head matchups, week by week, from the league's schedule.
+  let curRaw = [];
   const schedule = await Promise.all(weeks.map(async (w) => {
     const ms = await get(`/league/${L.key}/matchups/${w}`).catch(() => []);
+    if (w === week) curRaw = ms || [];
     const by = new Map();
     for (const m of ms || []) if (m.matchup_id != null) { if (!by.has(m.matchup_id)) by.set(m.matchup_id, []); by.get(m.matchup_id).push(m.roster_id); }
     return [...by.values()].filter((p) => p.length === 2);
   }));
   const games = teams.reduce((n, t) => n + t.wins + t.losses + t.ties, 0);
+  // Live mode: for the week in progress, start from points already scored.
+  const liveWeek = live && weeks[0] === S.week ? liveScores(L, curRaw) : null;
   const lgAvg = games ? teams.reduce((n, t) => n + t.pf, 0) / games : 100;
   // Season average, pulled a little toward the league average (more so early in the season).
   const strength = new Map(teams.map((t) => {
@@ -1397,9 +1431,13 @@ async function playoffData(L) {
   const rnd = seeded(L.id + "|" + week);
   for (let sim = 0; sim < PO_SIMS; sim++) {
     const w = teams.map((t) => t.wins + t.ties / 2), pf = teams.map((t) => t.pf);
-    for (const pairs of schedule) {
+    for (let wi = 0; wi < schedule.length; wi++) {
+      const pairs = schedule[wi];
       const score = new Array(teams.length).fill(null);
-      for (const t of teams) score[idx.get(t.rid)] = strength.get(t.rid) + sd * normal(rnd);
+      for (const t of teams) {
+        const lv = wi === 0 && liveWeek && liveWeek.get(t.rid);
+        score[idx.get(t.rid)] = lv ? lv.expected + lv.sd * normal(rnd) : strength.get(t.rid) + sd * normal(rnd);
+      }
       for (const [a, b] of pairs) {
         const i = idx.get(a), j = idx.get(b);
         if (i == null || j == null) continue;
@@ -1425,7 +1463,7 @@ async function playoffData(L) {
   }
   const rows = teams.map((t, i) => ({ ...t, pct: (100 * made[i]) / PO_SIMS, projWins: winsTot[i] / PO_SIMS, avg: (t.wins + t.losses + t.ties) ? t.pf / (t.wins + t.losses + t.ties) : 0, mine: t.rid === L.src.myRosterId }))
     .sort((a, b) => b.pct - a.pct || b.wins - a.wins || b.pf - a.pf);
-  return { rows, spots, start, weeksLeft: weeks.length, median, divisions };
+  return { rows, spots, start, weeksLeft: weeks.length, median, divisions, live: !!(liveWeek && liveWeek.size), liveWeekNo: weeks[0] };
 }
 
 const pctText = (p) => (p >= 99.95 ? "100%" : p <= 0.05 ? "0%" : p < 1 ? "<1%" : p > 99 ? ">99%" : Math.round(p) + "%");
@@ -1440,20 +1478,22 @@ async function renderPlayoffs() {
   const leagues = S.leagues.filter((L) => L.platform === "sleeper");
   const others = S.leagues.length - leagues.length;
   if (!leagues.length) { out.replaceChildren(); st("Playoff odds are available for Sleeper leagues."); return; }
+  const live = $("poLive").checked;
+  store.set("rr.poLive", live ? "1" : "0");
   const run = ++poRun;
-  if (leagues.some((L) => !PO.data.has(L.id))) st(`Simulating the rest of the season in ${leagues.length} league${leagues.length === 1 ? "" : "s"}…`);
+  if (leagues.some((L) => !PO.data.has(L.id + live))) st(`Simulating the rest of the season in ${leagues.length} league${leagues.length === 1 ? "" : "s"}…`);
   // A few leagues at a time, to go easy on Sleeper.
   let k = 0;
   await Promise.all(Array.from({ length: 4 }, async () => {
     while (k < leagues.length) {
       const L = leagues[k++];
-      if (!PO.data.has(L.id)) PO.data.set(L.id, await playoffData(L).catch((e) => ({ err: "Couldn't load this league: " + e.message })));
+      if (!PO.data.has(L.id + live)) PO.data.set(L.id + live, await playoffData(L, live).catch((e) => ({ err: "Couldn't load this league: " + e.message })));
     }
   }));
   if (run !== poRun) return;
   let open = new Set();
   try { open = new Set(JSON.parse(store.get(PO_CLOSED_KEY) || "[]")); } catch {}
-  const items = leagues.map((L) => ({ L, d: PO.data.get(L.id) }));
+  const items = leagues.map((L) => ({ L, d: PO.data.get(L.id + live) }));
   const myPct = (x) => (x.d.rows ? (x.d.rows.find((r) => r.mine) || { pct: -1 }).pct : -2);
   items.sort((a, b) => myPct(b) - myPct(a) || a.L.name.localeCompare(b.L.name));
   out.replaceChildren(...items.map(({ L, d }) => {
@@ -1461,7 +1501,7 @@ async function renderPlayoffs() {
     const det = h("details", { class: "po-league", "data-league": L.id, open: open.has(L.id) ? "" : null },
       h("summary", {},
         h("span", { class: "adv-title" }, leagueRef(L),
-          h("span", { class: "p-sub" }, d.err ? d.err : me ? `${me.name} · ${recText(me)} · ${me.pf.toFixed(1)} pts` + (d.weeksLeft ? ` · ${d.weeksLeft} week${d.weeksLeft === 1 ? "" : "s"} left` : " · regular season over") : "")),
+          h("span", { class: "p-sub" }, d.err ? d.err : me ? `${me.name} · ${recText(me)} · ${me.pf.toFixed(1)} pts` + (d.weeksLeft ? ` · ${d.weeksLeft} week${d.weeksLeft === 1 ? "" : "s"} left` : " · regular season over") + (d.live ? ` · Week ${d.liveWeekNo} live` : "") : "")),
         me ? h("span", { class: "po-pct " + pctClass(me.pct) }, pctText(me.pct), h("small", {}, "playoffs")) : h("span", {})),
       d.rows ? h("div", { class: "po-body" },
         h("div", { class: "p-sub" }, `Top ${d.spots} make the playoffs (starting Week ${d.start})` + (d.divisions ? ", division winners included" : "") + (d.median ? ". Teams also play the weekly median" : "") + "."),
@@ -1478,7 +1518,8 @@ async function renderPlayoffs() {
     });
     return det;
   }));
-  st(`Your chance to make the playoffs in each league, best first. Based on ${PO_SIMS.toLocaleString()} simulations of the rest of each regular season, using each team's scoring average so far and the league's schedule. Ties are broken by points scored. Tap a league to see every team.` + (others ? ` Yahoo and ESPN leagues aren't included yet.` : ""));
+  st(`Your chance to make the playoffs in each league, best first. Based on ${PO_SIMS.toLocaleString()} simulations of the rest of each regular season, using each team's scoring average so far and the league's schedule. Ties are broken by points scored. Tap a league to see every team.` +
+    (live ? " This week's games in progress count: finished games use actual points, the rest use Sleeper's projections." : " This week is simulated as if it hadn't started; tick the box to count games in progress.") + (others ? ` Yahoo and ESPN leagues aren't included yet.` : ""));
 }
 
 function renderAll() { renderAccounts(); renderMeta(); renderAlert(); renderAdvice(); renderSearch(); renderInjuries(); renderExposure(); fillLeagueSelect(); if (!$("panel-waivers").hidden) renderWaivers(); if (!$("panel-playoffs").hidden) renderPlayoffs(); }
@@ -1523,6 +1564,8 @@ $("wwRook").checked = store.get("rr.wwRook") === "1";
 $("wwRook").addEventListener("change", renderWaivers);
 $("wwSnap").checked = store.get("rr.wwSnap") === "1";
 $("wwSnap").addEventListener("change", renderWaivers);
+$("poLive").checked = store.get("rr.poLive") === "1";
+$("poLive").addEventListener("change", renderPlayoffs);
 $("wwCollapse").addEventListener("click", () => setAllOpen(false));
 $("wwExpand").addEventListener("click", () => setAllOpen(true));
 selectTab(["lookup", "injuries", "exposure", "waivers", "playoffs"].includes(store.get("rr.tab")) ? store.get("rr.tab") : "lookup");
