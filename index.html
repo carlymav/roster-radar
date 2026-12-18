@@ -350,6 +350,7 @@ td.games { color: var(--muted); font-size: 13px; }
   </section>
   <section class="panel" id="panel-opponents" hidden>
     <div class="ww-controls">
+      <label for="oppLeague">League<select id="oppLeague"></select></label>
       <div class="seg" id="oppPos" role="group" aria-label="Position"></div>
       <label for="oppN">Games to average<input type="number" id="oppN" min="1" max="17" value="4" inputmode="numeric"></label>
     </div>
@@ -1592,20 +1593,53 @@ async function renderPlayoffs() {
 
 
 // ---------- Opponents tab: every NFL team ranked by points allowed to a position ----------
+// Points allowed scored with one league's settings, worked out from the stats of every player who faced each
+// team (using each player's current team). Every finished game counts, even if nobody at a position scored.
+function computeDvpLeague(L, positions, nGames) {
+  const opp = new Map(), done = new Set();
+  for (const g of S.games || []) {
+    if (!opp.has(g.week)) opp.set(g.week, new Map());
+    opp.get(g.week).set(g.home, g.away).set(g.away, g.home);
+    if (g.status === "complete") { done.add(g.week + "|" + g.home); done.add(g.week + "|" + g.away); }
+  }
+  const games = Object.fromEntries(positions.map((p) => [p, {}]));
+  const slot = (pos, team, week) => { const m = (games[pos][team] = games[pos][team] || new Map()); if (!m.has(week)) m.set(week, 0); return m; };
+  for (const { week, data } of WW.weeks || []) {
+    const wk = opp.get(week); if (!wk) continue;
+    for (const [team] of wk) if (done.has(week + "|" + team)) for (const pos of positions) slot(pos, team, week);
+    for (const [pid, st] of Object.entries(data)) {
+      const p = S.players[pid]; if (!p) continue;
+      const team = p.p === "DEF" ? pid : p.t, against = wk.get(team), g = cpos(p);
+      if (!against || !positions.includes(g) || !done.has(week + "|" + against)) continue;
+      const m = slot(g, against, week);
+      m.set(week, m.get(week) + leaguePoints(L, pid, st));
+    }
+  }
+  const ranks = {};
+  for (const pos of positions) {
+    const list = Object.entries(games[pos]).map(([t, m]) => {
+      const recent = [...m.entries()].sort((a, b) => b[0] - a[0]).slice(0, nGames);
+      return [t, recent.reduce((n, [, x]) => n + x, 0) / recent.length, recent.length];
+    }).sort((a, b) => b[1] - a[1]);
+    ranks[pos] = { n: list.length, by: new Map(list.map(([t, avg, g], i) => [t, { rank: i + 1, avg, g }])) };
+  }
+  return ranks;
+}
 // Projected points for one stat line in neutral scoring (half-PPR offense, standard K/DEF, typical IDP),
 // so every team is compared the same way.
 function neutralPoints(st, g) { return IDP.has(g) ? idpPoints(st) : g === "K" || g === "DEF" ? st.pts_std || 0 : st.pts_half_ppr ?? st.pts_std ?? 0; }
 // Expected points a team will allow to a position in its next game: the sum of Sleeper's projections
 // for the opposing team's players at that position. Uses next week's game if this week's is done or a bye.
-function expectedAllowed(team, pos) {
+function expectedAllowed(team, pos, L) {
   const find = (wk) => (S.games || []).find((g) => g.week === wk && (g.home === team || g.away === team));
   let wk = S.week, g = find(wk), proj = S.proj;
   if (!g || g.status === "complete") { wk = S.week + 1; g = find(wk); proj = WW && WW.projNext; }
   if (!g || !proj) return null;
   const opp = g.home === team ? g.away : g.home, where = g.home === team ? "vs " : "@ ";
   let pts = 0;
-  if (pos === "DEF") pts = proj[opp] ? neutralPoints(proj[opp], "DEF") : 0;
-  else for (const [pid, st] of Object.entries(proj)) { const p = S.players[pid]; if (p && p.t === opp && p.p !== "DEF" && cpos(p) === pos) pts += neutralPoints(st, pos); }
+  const pts1 = (pid, st) => (L ? leaguePoints(L, pid, st) : neutralPoints(st, pos));
+  if (pos === "DEF") pts = proj[opp] ? pts1(opp, proj[opp]) : 0;
+  else for (const [pid, st] of Object.entries(proj)) { const p = S.players[pid]; if (p && p.t === opp && p.p !== "DEF" && cpos(p) === pos) pts += pts1(pid, st); }
   return { pts, opp: where + opp, wk };
 }
 
@@ -1622,8 +1656,24 @@ async function renderOpponents() {
   if (run !== oppRun) return;
   const N = clamp($("oppN").value, 1, 17, 4);
   store.set("rr.oppN", N);
-  ww.dvpN = ww.dvpN || {};
-  const dvp = ww.dvpN[N] || (ww.dvpN[N] = computeDvp(N));
+  // League picker: standard scoring, or one league's positions and scoring.
+  // Use the remembered choice only the first time; after that, whatever is picked (including "Standard scoring").
+  const sel = $("oppLeague"), want = sel.options.length ? sel.value : store.get("rr.oppLeague") || "";
+  sel.replaceChildren(h("option", { value: "" }, "Standard scoring"), ...S.leagues.map((L) => h("option", { value: L.id }, `${L.name} (${appLabel(L)})`)));
+  sel.value = S.leagues.some((L) => L.id === want) ? want : "";
+  store.set("rr.oppLeague", sel.value);
+  const L = S.leagues.find((x) => x.id === sel.value) || null;
+  let dvp;
+  if (L) {
+    let lpos = L.platform === "sleeper" ? L.src.positions : null;
+    if (!lpos) { const det = await leagueDetail(L).catch(() => null); if (run !== oppRun) return; lpos = det && det.positions; }
+    lpos = (lpos && lpos.length ? lpos : WW_POS).filter((p) => WW_POS.includes(p));
+    ww.dvpL = ww.dvpL || {};
+    dvp = ww.dvpL[L.id + "|" + N] || (ww.dvpL[L.id + "|" + N] = computeDvpLeague(L, lpos, N));
+  } else {
+    ww.dvpN = ww.dvpN || {};
+    dvp = ww.dvpN[N] || (ww.dvpN[N] = computeDvp(N));
+  }
   const positions = WW_POS.filter((p) => dvp[p] && dvp[p].n);
   if (!positions.length) { out.replaceChildren(); st("Rankings appear once games have been played this season."); return; }
   let pos = store.get("rr.oppPos");
@@ -1637,7 +1687,7 @@ async function renderOpponents() {
     h("tbody", {}, rows.map(([team, r]) => {
       const cls = r.rank <= q ? "good" : r.rank > n - q ? "bad" : "";
       const name = (S.players[team] && S.players[team].n) || team;
-      const ex = expectedAllowed(team, pos);
+      const ex = expectedAllowed(team, pos, L);
       return h("tr", {},
         h("td", { class: "num rank" }, r.rank),
         h("td", { class: "opp-team" }, h("b", {}, team), h("div", { class: "p-sub" }, name.replace(/\s*D\/ST$/, ""))),
@@ -1646,7 +1696,9 @@ async function renderOpponents() {
         h("td", { class: "num opp-next", title: ex ? `Sleeper projects ${ex.opp.slice(2)}'s ${pl} to score ${ex.pts.toFixed(1)} against ${team} in Week ${ex.wk}` : "" },
           ex ? [h("b", {}, ex.pts.toFixed(1)), h("div", { class: "p-sub" }, `${ex.opp}${ex.wk !== S.week ? " · Wk " + ex.wk : ""}`)] : h("span", { class: "p-sub" }, S.byes && S.byes.has(team) ? "bye" : "—")));
     })))));
-  st(`Fantasy points each NFL team has allowed to opposing ${pl} per game, over its last ${N} game${N === 1 ? "" : "s"} played (fewer early in the season; byes and unfinished games don't count). #1 allows the most, so it's the easiest matchup: green is the easiest quarter, red the toughest. "Next game" shows the opponent and the points Sleeper projects that opponent's ${pl} to score in it (half-PPR; next week's game if this week's is done or a bye).` + (IDP.has(pos) ? " Defensive player numbers are worked out from IDP stats using each player's current team." : ""));
+  st(`Fantasy points each NFL team has allowed to opposing ${pl} per game, over its last ${N} game${N === 1 ? "" : "s"} played (fewer early in the season; byes and unfinished games don't count). #1 allows the most, so it's the easiest matchup: green is the easiest quarter, red the toughest. "Next game" shows the opponent and the points Sleeper projects that opponent's ${pl} to score in it (next week's game if this week's is done or a bye).` +
+    (L ? ` Scored with ${L.name}'s settings${L.platform === "sleeper" ? "" : " (close to them: half a point per catch)"}, worked out from the stats of the players each team faced, using each player's current team.`
+       : " Standard scoring: Sleeper's own points-allowed figures, and half-PPR projections." + (IDP.has(pos) ? " Defensive player numbers are worked out from IDP stats using each player's current team." : "")));
 }
 
 function renderAll() { renderAccounts(); renderMeta(); renderAlert(); renderAdvice(); renderSearch(); renderInjuries(); renderExposure(); fillLeagueSelect(); if (!$("panel-waivers").hidden) renderWaivers(); if (!$("panel-playoffs").hidden) renderPlayoffs(); if (!$("panel-opponents").hidden) renderOpponents(); }
@@ -1695,6 +1747,7 @@ $("wwSnap").addEventListener("change", renderWaivers);
 $("poLive").checked = store.get("rr.poLive") === "1";
 if (store.get("rr.oppN")) $("oppN").value = store.get("rr.oppN");
 $("oppN").addEventListener("input", renderOpponents);
+$("oppLeague").addEventListener("change", renderOpponents);
 $("poLive").addEventListener("change", renderPlayoffs);
 $("wwCollapse").addEventListener("click", () => setAllOpen(false));
 $("wwExpand").addEventListener("click", () => setAllOpen(true));
