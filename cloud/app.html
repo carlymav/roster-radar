@@ -148,7 +148,8 @@ button.p-name:hover { color: var(--accent); }
 .adv-gain small { display: block; font: 600 11px/1.2 var(--display); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
 .adv-body { display: flex; flex-direction: column; gap: 12px; padding: 0 14px 14px; }
 .adv-group { display: flex; flex-direction: column; }
-.adv-ghead, .adv-player { display: grid; grid-template-columns: 1fr 3.4em 5em; align-items: center; gap: 8px; }
+.adv-ghead, .adv-player { display: grid; grid-template-columns: 1fr 3.2em 3.4em 5em; align-items: center; gap: 8px; }
+.adv-l4 { font: 500 16px/1 var(--display); text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .adv-ghead { padding-bottom: 6px; border-bottom: 1px solid var(--line); font: 600 13px/1 var(--display); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
 .adv-ghead b { color: var(--ink); font-weight: 700; }
 .adv-hint { text-transform: none; letter-spacing: .02em; font-weight: 500; }
@@ -725,13 +726,25 @@ const SLOT_ELIG = {
   IDP_FLEX: IDP3, IDP: IDP3, D: IDP3, DP: IDP3,
 };
 const MIN_GAIN = 2; // only suggest swaps worth at least this many projected points
-function projPoints(L, pid) {
-  const st = S.proj && S.proj[pid];
-  if (!st) return 0;
+// A player's points in one stat line, in this league's scoring (Yahoo/ESPN: half a point per catch).
+function leaguePoints(L, pid, st) {
   if (L.platform === "sleeper") { L.score = L.score || sleeperScorer(L.src.scoring); return L.score(st); }
   const g = cpos(S.players[pid] || S.extra[pid]);
   if (IDP.has(g)) return idpPoints(st);
   return g === "K" || g === "DEF" ? st.pts_std || 0 : st.pts_half_ppr ?? st.pts_std ?? 0;
+}
+// Average points per game played over the past four completed weeks (0 if no games in that time),
+// or null while the season's weekly stats are still loading.
+function last4(L, pid) {
+  if (!WW || !WW.weeks) return null;
+  const recent = WW.weeks.filter((w) => w.week < S.week && w.week >= S.week - 4);
+  const pts = recent.map((w) => w.data[pid]).filter(Boolean).map((st) => leaguePoints(L, pid, st));
+  return { avg: pts.length ? pts.reduce((a, b) => a + b, 0) / pts.length : 0, g: pts.length, weeks: recent.length };
+}
+
+function projPoints(L, pid) {
+  const st = S.proj && S.proj[pid];
+  return st ? leaguePoints(L, pid, st) : 0;
 }
 const isLocked = (pid) => { const p = S.players[pid] || S.extra[pid]; return !!(p && p.t && S.locked && S.locked.has(p.t)); };
 const eligFor = (pid) => cposAll(S.players[pid] || S.extra[pid]);
@@ -839,11 +852,12 @@ function renderAdvice() {
         ageExp(p) ? h("div", { class: "p-sub adv-age" }, ageExp(p)) : null,
         matchupLine(x.pid),
         h("div", { class: "adv-tags" }, x.role === "ir" ? h("span", { class: "pill ir" }, "IR slot") : x.role === "taxi" ? h("span", { class: "pill taxi" }, "Taxi") : null, statusPills(x.pid))),
+      (() => { const a = last4(L, x.pid); return h("div", { class: "adv-l4", title: a ? `${a.avg.toFixed(1)} points per game over ${a.g} game${a.g === 1 ? "" : "s"} played in the past ${a.weeks} week${a.weeks === 1 ? "" : "s"}` : "Loading this season's stats…" }, a ? a.avg.toFixed(1) : "…"); })(),
       h("div", { class: "adv-proj" }, x.proj.toFixed(1)),
       h("div", { class: "adv-act" }, benched ? h("button", { type: "button", class: "ignore", title: "Don't suggest starting this player this week", onclick: () => setIgnored(L, x.pid, true) }, "Ignore") : null));
   };
   const group = (label, hint, list) => h("div", { class: "adv-group" },
-    h("div", { class: "adv-ghead" }, h("span", {}, h("b", {}, label), " ", h("span", { class: "adv-hint" }, hint)), h("span", { class: "adv-colhead" }, "Proj"), h("span", {})),
+    h("div", { class: "adv-ghead" }, h("span", {}, h("b", {}, label), " ", h("span", { class: "adv-hint" }, hint)), h("span", { class: "adv-colhead" }, "Avg L4"), h("span", { class: "adv-colhead" }, "Proj"), h("span", {})),
     list);
   const mixed = S.leagues.some((L) => L.platform !== "sleeper");
   box.append(h("div", { class: "advice" },
@@ -867,9 +881,9 @@ function renderAdvice() {
             a.outs.length ? group("Starting", "· could sit", a.outs.map((x) => row(L, x, false))) : null,
             group("Bench", "· could start", a.ins.map((x) => row(L, x, true)))),
           h("div", { class: "adv-pairs" },
-            h("div", { class: "adv-ghead" }, h("span", {}, h("b", {}, "Starting"), " ", h("span", { class: "adv-hint" }, "· could sit")), h("span", { class: "adv-colhead" }, "Proj"), h("span", {})),
+            h("div", { class: "adv-ghead" }, h("span", {}, h("b", {}, "Starting"), " ", h("span", { class: "adv-hint" }, "· could sit")), h("span", { class: "adv-colhead" }, "Avg L4"), h("span", { class: "adv-colhead" }, "Proj"), h("span", {})),
             h("div", { class: "adv-ph" }),
-            h("div", { class: "adv-ghead" }, h("span", {}, h("b", {}, "Bench"), " ", h("span", { class: "adv-hint" }, "· could start")), h("span", { class: "adv-colhead" }, "Proj"), h("span", {})),
+            h("div", { class: "adv-ghead" }, h("span", {}, h("b", {}, "Bench"), " ", h("span", { class: "adv-hint" }, "· could start")), h("span", { class: "adv-colhead" }, "Avg L4"), h("span", { class: "adv-colhead" }, "Proj"), h("span", {})),
             a.pairs.flatMap((pr) => [
               pr.out ? row(L, pr.out, false) : h("div", { class: "adv-player adv-empty" }, h("span", { class: "p-sub" }, "Empty spot")),
               h("div", { class: "adv-arrow" }, h("span", { class: "adv-slot" }, pr.slot), h("span", { "aria-hidden": "true" }, "→")),
