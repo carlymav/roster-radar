@@ -97,8 +97,11 @@ button:disabled { opacity: .55; cursor: progress; }
 
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
 .tab { flex: 1 0 auto; text-align: center; background: none; color: var(--muted); border-radius: 0; padding: 10px 6px; letter-spacing: .04em; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; }
-@media (max-width: 400px) { .tab { padding: 10px 3px; font-size: 14px; letter-spacing: .02em; } }
-@media (max-width: 340px) { .tab { font-size: 13px; letter-spacing: 0; } }
+/* Phones: six tabs in two rows of three. */
+@media (max-width: 560px) {
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; overflow: visible; }
+  .tab { padding: 10px 4px; font-size: 14px; letter-spacing: .03em; }
+}
 .tab[aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); }
 section.panel { display: flex; flex-direction: column; gap: 12px; }
 
@@ -217,6 +220,13 @@ button.chip.unhide:hover { background: var(--line); }
 .match-rank.bad { color: var(--danger); }
 .match-place { white-space: nowrap; }
 .match-place.good { color: var(--accent); } .match-place.bad { color: var(--danger); }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg-btn { background: var(--surface); color: var(--ink); border: 1px solid var(--line); padding: 8px 12px; min-width: 3.2em; }
+.seg-btn[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.opp-table td.rank { color: var(--muted); }
+.opp-table td.opp-team { white-space: normal; }
+.opp-table th, .opp-table td { padding-left: 6px; padding-right: 6px; }
+.opp-avg.good { color: var(--accent); } .opp-avg.bad { color: var(--danger); }
 .pill.rookie { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
 .pill.proj { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
 .alert-link { color: var(--danger); font-size: 13px; font-weight: 600; }
@@ -311,6 +321,7 @@ td.games { color: var(--muted); font-size: 13px; }
     <button class="tab" role="tab" id="tab-exposure" aria-selected="false" data-tab="exposure">Players</button>
     <button class="tab" role="tab" id="tab-waivers" aria-selected="false" data-tab="waivers">Waivers</button>
     <button class="tab" role="tab" id="tab-playoffs" aria-selected="false" data-tab="playoffs">Playoffs</button>
+    <button class="tab" role="tab" id="tab-opponents" aria-selected="false" data-tab="opponents">Opponents</button>
   </nav>
 
   <section class="panel" id="panel-lookup">
@@ -335,6 +346,11 @@ td.games { color: var(--muted); font-size: 13px; }
     </div>
     <div class="status" id="wwStatus" role="status"></div>
     <div id="wwOut"></div>
+  </section>
+  <section class="panel" id="panel-opponents" hidden>
+    <div class="seg" id="oppPos" role="group" aria-label="Position"></div>
+    <div class="status" id="oppStatus" role="status"></div>
+    <div id="oppOut"></div>
   </section>
   <section class="panel" id="panel-playoffs" hidden>
     <div class="ww-controls"><label class="ww-check" for="poLive"><input type="checkbox" id="poLive">Count this week's games in progress</label></div>
@@ -1570,14 +1586,51 @@ async function renderPlayoffs() {
     (live ? " This week's games in progress count: finished games use actual points, the rest use Sleeper's projections." : " This week is simulated as if it hadn't started; tick the box to count games in progress.") + (others ? ` Yahoo and ESPN leagues aren't included yet.` : ""));
 }
 
-function renderAll() { renderAccounts(); renderMeta(); renderAlert(); renderAdvice(); renderSearch(); renderInjuries(); renderExposure(); fillLeagueSelect(); if (!$("panel-waivers").hidden) renderWaivers(); if (!$("panel-playoffs").hidden) renderPlayoffs(); }
+
+// ---------- Opponents tab: every NFL team ranked by points allowed to a position ----------
+let oppRun = 0;
+async function renderOpponents() {
+  const out = $("oppOut"), st = (m, e) => { $("oppStatus").textContent = m; $("oppStatus").classList.toggle("err", !!e); };
+  if (!S) { out.replaceChildren(); st("Load your teams first."); return; }
+  const run = ++oppRun;
+  const ww = getWW();
+  if (!ww.weeks) st("Downloading this season's weekly stats…");
+  try { await ensureWeeks(); } catch { if (run === oppRun) st("Couldn't download weekly stats from Sleeper. Try again in a minute.", true); return; }
+  if (run !== oppRun) return;
+  if (!ww.dvp) ww.dvp = computeDvp();
+  const positions = WW_POS.filter((p) => ww.dvp[p] && ww.dvp[p].n);
+  if (!positions.length) { out.replaceChildren(); st("Rankings appear once games have been played this season."); return; }
+  let pos = store.get("rr.oppPos");
+  if (!positions.includes(pos)) pos = positions[0];
+  $("oppPos").replaceChildren(...positions.map((p) => h("button", { type: "button", class: "seg-btn", "aria-pressed": String(p === pos), onclick: () => { store.set("rr.oppPos", p); renderOpponents(); } }, p)));
+  const d = ww.dvp[pos], rows = [...d.by.entries()].sort((a, b) => a[1].rank - b[1].rank), n = d.n;
+  const max = Math.max(...rows.map(([, r]) => r.avg), 1), q = Math.round(n / 4);
+  const pl = pos === "DEF" ? "defenses" : pos + "s";
+  out.replaceChildren(h("div", { class: "tbl-wrap" }, h("table", { class: "opp-table" },
+    h("thead", {}, h("tr", {}, h("th", { class: "num" }, "#"), h("th", {}, "Team"), h("th", { class: "num" }, "Allowed"), h("th", { class: "num" }, "Gms"), h("th", {}, `Wk ${S.week}`))),
+    h("tbody", {}, rows.map(([team, r]) => {
+      const cls = r.rank <= q ? "good" : r.rank > n - q ? "bad" : "";
+      const name = (S.players[team] && S.players[team].n) || team;
+      const o = S.opp && S.opp.get(team);
+      return h("tr", {},
+        h("td", { class: "num rank" }, r.rank),
+        h("td", { class: "opp-team" }, h("b", {}, team), h("div", { class: "p-sub" }, name.replace(/\s*D\/ST$/, ""))),
+        h("td", { class: "num" }, h("span", { class: "po-cell" }, h("span", { class: "po-bar" }, h("span", { class: "po-fill " + (cls === "bad" ? "low" : cls || "mid"), style: `width:${Math.max(3, (100 * r.avg) / max)}%` })), h("b", { class: "opp-avg " + cls }, r.avg.toFixed(1)))),
+        h("td", { class: "num" }, r.g),
+        h("td", { class: "p-sub" }, o || (S.byes && S.byes.has(team) ? "bye" : "—")));
+    })))));
+  st(`Fantasy points each NFL team has allowed to opposing ${pl} per game, over its last ${DVP_GAMES} games played (fewer early in the season; byes and unfinished games don't count). #1 allows the most, so it's the easiest matchup: green is the easiest quarter, red the toughest. "Wk ${S.week}" is who each team plays this week ("@ KC" away, "vs KC" at home).` + (IDP.has(pos) ? " Defensive player numbers are worked out from IDP stats using each player's current team." : ""));
+}
+
+function renderAll() { renderAccounts(); renderMeta(); renderAlert(); renderAdvice(); renderSearch(); renderInjuries(); renderExposure(); fillLeagueSelect(); if (!$("panel-waivers").hidden) renderWaivers(); if (!$("panel-playoffs").hidden) renderPlayoffs(); if (!$("panel-opponents").hidden) renderOpponents(); }
 
 function selectTab(name) {
   for (const t of document.querySelectorAll(".tab")) t.setAttribute("aria-selected", String(t.dataset.tab === name));
-  for (const n of ["lookup", "injuries", "exposure", "waivers", "playoffs"]) $("panel-" + n).hidden = n !== name;
+  for (const n of ["lookup", "injuries", "exposure", "waivers", "playoffs", "opponents"]) $("panel-" + n).hidden = n !== name;
   store.set("rr.tab", name);
   if (name === "waivers") renderWaivers();
   if (name === "playoffs") renderPlayoffs();
+  if (name === "opponents") renderOpponents();
 }
 
 async function run(forcePlayers) {
@@ -1616,7 +1669,7 @@ $("poLive").checked = store.get("rr.poLive") === "1";
 $("poLive").addEventListener("change", renderPlayoffs);
 $("wwCollapse").addEventListener("click", () => setAllOpen(false));
 $("wwExpand").addEventListener("click", () => setAllOpen(true));
-selectTab(["lookup", "injuries", "exposure", "waivers", "playoffs"].includes(store.get("rr.tab")) ? store.get("rr.tab") : "lookup");
+selectTab(["lookup", "injuries", "exposure", "waivers", "playoffs", "opponents"].includes(store.get("rr.tab")) ? store.get("rr.tab") : "lookup");
 const saved = store.get("rr.username");
 if (saved) $("username").value = saved;
 run(false);

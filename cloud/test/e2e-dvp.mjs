@@ -44,5 +44,13 @@ console.log("proj:", await pg.$$eval("details.ww-sec[data-pos=QB] tbody tr", (rs
 console.log("fits (no sideways scroll needed for 3 games):", await pg.$eval("details.ww-sec[data-pos=QB] .tbl-wrap", (e) => e.scrollWidth <= e.clientWidth + 1), "| overflow px:", await pg.$eval("details.ww-sec[data-pos=QB] .tbl-wrap", (e) => e.scrollWidth - e.clientWidth), "| column widths:", await pg.$$eval("details.ww-sec[data-pos=QB] thead th", (ths) => ths.map((t) => t.textContent + ":" + Math.round(t.getBoundingClientRect().width)).join(" ")));
 console.log("tooltip:", await pg.$eval("details.ww-sec[data-pos=QB] .ww-opp", (e) => e.title));
 if (SHOTS) await pg.screenshot({ path: SHOTS + "/dvp.png", fullPage: true });
+await pg.click("#tab-opponents"); await pg.waitForSelector(".opp-table");
+const opp = () => pg.$$eval(".opp-table tbody tr", (rs) => rs.map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, " ").trim()).join(" ")).join(" | "));
+console.log("opponents QB:", await opp());
+console.log("positions:", await pg.$$eval("#oppPos .seg-btn", (b) => b.map((x) => x.textContent + (x.getAttribute("aria-pressed") === "true" ? "*" : "")).join(" ")));
+console.log("tabs fit 375:", await pg.$eval(".tabs", (e) => e.scrollWidth <= e.clientWidth + 1), "| opp table overflow 375:", await pg.$eval(".opp-table", (e) => e.parentElement.scrollWidth - e.parentElement.clientWidth), "| tabs:", await pg.$$eval(".tab", (t) => t.map((x) => x.textContent).join(" | ")));
+await pg.setViewportSize({ width: 320, height: 900 }); console.log("tabs fit 320:", await pg.$eval(".tabs", (e) => e.scrollWidth <= e.clientWidth + 1), "| table overflow at 320:", await pg.$eval(".opp-table", (e) => e.parentElement.scrollWidth - e.parentElement.clientWidth));
+await pg.setViewportSize({ width: 375, height: 900 });
+if (SHOTS) await pg.screenshot({ path: SHOTS + "/opponents.png", fullPage: true });
 console.log("errors:", errs);
 await b.close();
