@@ -23,6 +23,9 @@ function sleeper(url) {
     for (const [t, by] of Object.entries(allow)) if (by[w] != null) out[t] = { pts_std: 5, fan_pts_allow_qb: by[w] };
     return out;
   }
+  // Chicago's game (vs MIN) is still going in week 6 → week 6 projection. Denver and the Giants already played → week 7.
+  if (p === "/projections/nfl/regular/2026/6") return { q1: { pts_std: 21.5 }, q2: { pts_std: 99 }, q3: { pts_std: 99 } };
+  if (p === "/projections/nfl/regular/2026/7") return { q1: { pts_std: 99 }, q2: { pts_std: 17.25 } };
   if (p === "/user/me") return { user_id: "U1" };
   if (p.startsWith("/user/U1/leagues")) return [{ league_id: "L1", name: "Matchup League", status: "in_season", settings: { type: 0 }, roster_positions: ["QB", "WR", "BN"], scoring_settings: { pts_std: 1 } }];
   if (p.endsWith("/rosters")) return [{ roster_id: 1, owner_id: "U1", players: ["me"], starters: ["0", "me"] }];
@@ -37,6 +40,8 @@ await pg.fill("#username", "me"); await pg.click("#loadBtn");
 await pg.waitForFunction(() => document.querySelector("#accounts").textContent.includes("Sleeper1 team"));
 await pg.click("#tab-waivers"); await pg.waitForFunction(() => /Ranked by/.test(document.querySelector("#wwStatus").textContent));
 console.log(await pg.$$eval("details.ww-sec[data-pos=QB] tbody tr", (rs) => rs.map((r) => r.querySelector(".p-name").textContent + " → " + r.querySelector(".ww-opp").textContent).join("\n")));
+console.log("proj:", await pg.$$eval("details.ww-sec[data-pos=QB] tbody tr", (rs) => rs.map((r) => r.querySelector(".p-name").textContent + "=" + r.querySelector("td.nproj").innerText.replace(/\s+/g, " ")).join(" | ")));
+console.log("fits (no sideways scroll needed for 3 games):", await pg.$eval("details.ww-sec[data-pos=QB] .tbl-wrap", (e) => e.scrollWidth <= e.clientWidth + 1), "| overflow px:", await pg.$eval("details.ww-sec[data-pos=QB] .tbl-wrap", (e) => e.scrollWidth - e.clientWidth), "| column widths:", await pg.$$eval("details.ww-sec[data-pos=QB] thead th", (ths) => ths.map((t) => t.textContent + ":" + Math.round(t.getBoundingClientRect().width)).join(" ")));
 console.log("tooltip:", await pg.$eval("details.ww-sec[data-pos=QB] .ww-opp", (e) => e.title));
 if (SHOTS) await pg.screenshot({ path: SHOTS + "/dvp.png", fullPage: true });
 console.log("errors:", errs);

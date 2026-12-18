@@ -262,6 +262,7 @@ td button.p-name { font-size: 17px; }
 .ww-fold button { padding: 8px 10px; font-size: 13px; }
 td.rank { color: var(--muted); width: 1%; padding-right: 0; }
 td.avg { font: 600 17px/1 var(--display); }
+td.nproj { font: 500 16px/1 var(--display); color: var(--ink); }
 td.who { white-space: normal; min-width: 9em; }
 .ww-controls label.ww-check { flex-direction: row; align-items: center; gap: 8px; padding-bottom: 10px; color: var(--ink); cursor: pointer; }
 .ww-controls .ww-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
@@ -269,11 +270,13 @@ tr.mine td { background: var(--accent-soft); }
 .pill.you { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
 td.who .tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 5px; }
 td .snap { font: 500 12px/1.3 var(--body); color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
-.gcols { display: inline-grid; grid-auto-flow: column; grid-template-rows: auto; grid-auto-columns: 2.8em; column-gap: 4px; text-align: right; font-variant-numeric: tabular-nums; }
+.gcols { display: inline-grid; grid-auto-flow: column; grid-template-rows: auto; grid-auto-columns: 2.6em; column-gap: 3px; text-align: right; font-variant-numeric: tabular-nums; }
 .gcols.two { grid-template-rows: auto auto; row-gap: 4px; }
 .gpts { color: var(--ink); font-size: 13px; }
-.ww-sec th, .ww-sec td { padding-left: 7px; padding-right: 7px; }
-.ww-sec td.who { min-width: 7.5em; }
+.ww-sec th, .ww-sec td { padding-left: 4px; padding-right: 4px; }
+.ww-sec th:first-child, .ww-sec td:first-child { padding-left: 8px; }
+.ww-sec th { letter-spacing: .03em; }
+.ww-sec td.who { min-width: 6.4em; }
 .gsnp { color: var(--muted); font-size: 12px; }
 .gnote { font-size: 12px; color: var(--muted); margin-top: 4px; }
 td.games { color: var(--muted); font-size: 13px; }
@@ -546,10 +549,10 @@ async function loadSchedule(nfl) {
   } catch { return none; }
 }
 // Sleeper's projected stats for this week, by Sleeper player id. Null if unavailable.
-async function loadProjections(nfl) {
-  if (nfl.season_type !== "regular" || !nfl.week) return null;
+async function loadProjections(nfl, week = nfl.week) {
+  if (nfl.season_type !== "regular" || !week || week > 18) return null;
   try {
-    const raw = await get(`/projections/nfl/regular/${nfl.league_season || nfl.season}/${nfl.week}`);
+    const raw = await get(`/projections/nfl/regular/${nfl.league_season || nfl.season}/${week}`);
     return Array.isArray(raw) ? Object.fromEntries(raw.filter((x) => x && x.player_id).map((x) => [x.player_id, x.stats || {}])) : raw || null;
   } catch { return null; }
 }
@@ -1239,6 +1242,17 @@ function trendPill(pid) {
   ];
 }
 
+// Projected points for a player's next game: this week's projection unless their team has already played
+// this week (or is on bye), in which case next week's. Scored the same way as the averages.
+function nextProj(det, pid) {
+  const p = S.players[pid];
+  if (!p || !p.t) return null;
+  const g = (S.games || []).find((x) => x.week === S.week && (x.home === p.t || x.away === p.t));
+  const useNext = !g || g.status === "complete";
+  const src = useNext ? WW && WW.projNext : S.proj, st = src && src[pid];
+  return st ? { pts: det.score(st, p), wk: useNext ? S.week + 1 : S.week } : null;
+}
+
 function rankLeague(det, N, X, L, compare, rookies, skipLow) {
   const hidden = new Set(wwHidden(L));
   // Positions come from the league's starting lineup slots. If those aren't known, fall back to the positions people roster.
@@ -1323,7 +1337,7 @@ function leagueBlock(L, det, err, N, X, compare, rookies, skipLow) {
     card.append(sec);
     if (!byPos[pos].length) { sec.append(h("div", { class: "p-sub" }, rookies ? "No available rookies with games played." : "No available players with games played.")); continue; }
     sec.append(h("div", { class: "tbl-wrap" }, h("table", {},
-      h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", {}, "Player"), h("th", { class: "num" }, `Avg (${X})`), h("th", {}, "Recent games"))),
+      h("thead", {}, h("tr", {}, h("th", {}, "#"), h("th", {}, "Player"), h("th", { class: "num" }, `Avg (${X})`), h("th", { class: "num" }, "Proj"), h("th", {}, "Recent games"))),
       h("tbody", {}, (() => { let rank = 0; return byPos[pos].map((r) => {
         const p = P(r.pid), wv = det.waivers.has(r.pid);
         const tags = r.mine
@@ -1345,6 +1359,8 @@ function leagueBlock(L, det, err, N, X, compare, rookies, skipLow) {
             h("div", { class: "tags" }, tags, trendPill(r.pid), statusPills(r.pid), ignore)),
           h("td", { class: "num avg" }, r.avg == null ? "—" : r.avg.toFixed(1),
             avgSnap(r.games) != null ? h("div", { class: "snap" }, `${avgSnap(r.games)}%`) : null),
+          (() => { const np = nextProj(det, r.pid); return h("td", { class: "num nproj", title: np ? `Sleeper's projection for Week ${np.wk}` : "No projection from Sleeper" },
+            np ? np.pts.toFixed(1) : "–", np && np.wk !== S.week ? h("div", { class: "snap" }, `Wk ${np.wk}`) : null); })(),
           h("td", { class: "games" }, games));
       }); })()))));
   }
@@ -1373,7 +1389,8 @@ async function renderWaivers() {
   const run = ++wwRun;
   try {
     if (!WW.weeks) st("Downloading this season's weekly stats. The first time takes a little while…");
-    const [weeks] = await Promise.all([ensureWeeks(), WW.trend ? null : loadTrending().then((t) => { WW.trend = t; })]);
+    const [weeks] = await Promise.all([ensureWeeks(), WW.trend ? null : loadTrending().then((t) => { WW.trend = t; }),
+      "projNext" in WW ? null : loadProjections(S.nfl, S.week + 1).then((x) => { WW.projNext = x; })]);
     if (!WW.dvp) WW.dvp = computeDvp();
     if (run !== wwRun) return;
     if (!weeks.length) { out.replaceChildren(); st("Stats appear once the regular season starts."); return; }
