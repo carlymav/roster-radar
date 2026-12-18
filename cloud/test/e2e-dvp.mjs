@@ -3,7 +3,7 @@
 import { createRequire } from "node:module"; const { chromium } = createRequire(import.meta.url)("playwright");
 const SHOTS = process.argv[2];
 const D = (t) => ({ first_name: t, last_name: "D/ST", position: "DEF", team: t });
-const players = { MIN: D("MIN"), KC: D("KC"), DAL: D("DAL"), q1: { full_name: "Chicago Qb", position: "QB", team: "CHI" }, q2: { full_name: "Denver Qb", position: "QB", team: "DEN" }, q3: { full_name: "Giants Qb", position: "QB", team: "NYG" }, me: { full_name: "My Wr", position: "WR", team: "SEA" } };
+const players = { MIN: D("MIN"), KC: D("KC"), DAL: D("DAL"), q1: { full_name: "Chicago Qb", position: "QB", team: "CHI" }, q2: { full_name: "Denver Qb", position: "QB", team: "DEN" }, q3: { full_name: "Giants Qb", position: "QB", team: "NYG" }, q4: { full_name: "Visitor Qb", position: "QB", team: "XB7" }, r9: { full_name: "Bears Rb", position: "RB", team: "CHI" }, me: { full_name: "My Wr", position: "WR", team: "SEA" } };
 // QB points each defense allowed, by week. MIN: bye wk 3; wk 6 still in progress (must not count).
 // KC: only two games so far (wks 5, 6 finished). DAL: steady.
 const allow = { MIN: { 1: 10, 2: 20, 4: 30, 5: 40, 6: 99 }, KC: { 5: 12, 6: 18 }, DAL: { 1: 15, 2: 15, 3: 15, 4: 15, 5: 15, 6: 15 } };
@@ -24,8 +24,8 @@ function sleeper(url) {
     return out;
   }
   // Chicago's game (vs MIN) is still going in week 6 → week 6 projection. Denver and the Giants already played → week 7.
-  if (p === "/projections/nfl/regular/2026/6") return { q1: { pts_std: 21.5 }, q2: { pts_std: 99 }, q3: { pts_std: 99 } };
-  if (p === "/projections/nfl/regular/2026/7") return { q1: { pts_std: 99 }, q2: { pts_std: 17.25 } };
+  if (p === "/projections/nfl/regular/2026/6") return { q1: { pts_std: 21.5 }, q2: { pts_std: 99 }, q3: { pts_std: 99 }, r9: { pts_half_ppr: 12 } };
+  if (p === "/projections/nfl/regular/2026/7") return { q1: { pts_std: 99 }, q2: { pts_std: 17.25 }, q4: { pts_half_ppr: 14 } };
   if (p === "/user/me") return { user_id: "U1" };
   if (p.startsWith("/user/U1/leagues")) return [{ league_id: "L1", name: "Matchup League", status: "in_season", settings: { type: 0 }, roster_positions: ["QB", "WR", "BN"], scoring_settings: { pts_std: 1 } }];
   if (p.endsWith("/rosters")) return [{ roster_id: 1, owner_id: "U1", players: ["me"], starters: ["0", "me"] }];
@@ -47,6 +47,9 @@ if (SHOTS) await pg.screenshot({ path: SHOTS + "/dvp.png", fullPage: true });
 await pg.click("#tab-opponents"); await pg.waitForSelector(".opp-table");
 const opp = () => pg.$$eval(".opp-table tbody tr", (rs) => rs.map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, " ").trim()).join(" ")).join(" | "));
 console.log("opponents QB:", await opp());
+await pg.fill("#oppN", "2"); await pg.waitForTimeout(300);
+console.log("opponents QB, last 2:", await opp());
+await pg.fill("#oppN", "4"); await pg.waitForTimeout(300);
 console.log("positions:", await pg.$$eval("#oppPos .seg-btn", (b) => b.map((x) => x.textContent + (x.getAttribute("aria-pressed") === "true" ? "*" : "")).join(" ")));
 console.log("tabs fit 375:", await pg.$eval(".tabs", (e) => e.scrollWidth <= e.clientWidth + 1), "| opp table overflow 375:", await pg.$eval(".opp-table", (e) => e.parentElement.scrollWidth - e.parentElement.clientWidth), "| tabs:", await pg.$$eval(".tab", (t) => t.map((x) => x.textContent).join(" | ")));
 await pg.setViewportSize({ width: 320, height: 900 }); console.log("tabs fit 320:", await pg.$eval(".tabs", (e) => e.scrollWidth <= e.clientWidth + 1), "| table overflow at 320:", await pg.$eval(".opp-table", (e) => e.parentElement.scrollWidth - e.parentElement.clientWidth));
