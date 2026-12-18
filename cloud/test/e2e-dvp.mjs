@@ -1,0 +1,43 @@
+// Matchup averages: last 4 games actually played, byes skipped, unfinished games this week left out,
+// fewer games early on (denominator = games played).
+import { createRequire } from "node:module"; const { chromium } = createRequire(import.meta.url)("playwright");
+const SHOTS = process.argv[2];
+const D = (t) => ({ first_name: t, last_name: "D/ST", position: "DEF", team: t });
+const players = { MIN: D("MIN"), KC: D("KC"), DAL: D("DAL"), q1: { full_name: "Chicago Qb", position: "QB", team: "CHI" }, q2: { full_name: "Denver Qb", position: "QB", team: "DEN" }, q3: { full_name: "Giants Qb", position: "QB", team: "NYG" }, me: { full_name: "My Wr", position: "WR", team: "SEA" } };
+// QB points each defense allowed, by week. MIN: bye wk 3; wk 6 still in progress (must not count).
+// KC: only two games so far (wks 5, 6 finished). DAL: steady.
+const allow = { MIN: { 1: 10, 2: 20, 4: 30, 5: 40, 6: 99 }, KC: { 5: 12, 6: 18 }, DAL: { 1: 15, 2: 15, 3: 15, 4: 15, 5: 15, 6: 15 } };
+const sched = [];
+for (let w = 1; w <= 7; w++) {
+  if (w !== 3) sched.push({ week: w, home: "MIN", away: w === 6 ? "CHI" : "XA" + w, status: w === 6 ? "in_game" : w < 6 ? "complete" : "pre_game" });
+  if (w >= 5) sched.push({ week: w, home: "KC", away: w === 6 ? "DEN" : "XB" + w, status: w < 7 ? "complete" : "pre_game" });
+  sched.push({ week: w, home: "DAL", away: w === 6 ? "NYG" : "XC" + w, status: w < 7 ? "complete" : "pre_game" });
+}
+function sleeper(url) {
+  const u = new URL(url), p = u.pathname.replace("/v1", ""); let m;
+  if (u.pathname.startsWith("/schedule/")) return sched;
+  if (p === "/state/nfl") return { season: "2026", week: 6, season_type: "regular" };
+  if (p === "/players/nfl") return players;
+  if ((m = p.match(/^\/stats\/nfl\/regular\/2026\/(\d+)$/))) {
+    const w = +m[1], out = { q1: { gp: 1, pts_std: 20 }, q2: { gp: 1, pts_std: 18 }, q3: { gp: 1, pts_std: 16 } };
+    for (const [t, by] of Object.entries(allow)) if (by[w] != null) out[t] = { pts_std: 5, fan_pts_allow_qb: by[w] };
+    return out;
+  }
+  if (p === "/user/me") return { user_id: "U1" };
+  if (p.startsWith("/user/U1/leagues")) return [{ league_id: "L1", name: "Matchup League", status: "in_season", settings: { type: 0 }, roster_positions: ["QB", "WR", "BN"], scoring_settings: { pts_std: 1 } }];
+  if (p.endsWith("/rosters")) return [{ roster_id: 1, owner_id: "U1", players: ["me"], starters: ["0", "me"] }];
+  return [];
+}
+const b = await chromium.launch(); const pg = await b.newPage({ viewport: { width: 375, height: 900 } });
+const errs = []; pg.on("pageerror", (e) => errs.push(e.message));
+await pg.route("https://api.sleeper.app/**", (r) => r.fulfill({ json: sleeper(r.request().url()) }));
+await pg.route("https://fonts.**", (r) => r.abort());
+await pg.goto(new URL("../../index.html", import.meta.url).href);
+await pg.fill("#username", "me"); await pg.click("#loadBtn");
+await pg.waitForFunction(() => document.querySelector("#accounts").textContent.includes("Sleeper1 team"));
+await pg.click("#tab-waivers"); await pg.waitForFunction(() => /Ranked by/.test(document.querySelector("#wwStatus").textContent));
+console.log(await pg.$$eval("details.ww-sec[data-pos=QB] tbody tr", (rs) => rs.map((r) => r.querySelector(".p-name").textContent + " → " + r.querySelector(".ww-opp").textContent).join("\n")));
+console.log("tooltip:", await pg.$eval("details.ww-sec[data-pos=QB] .ww-opp", (e) => e.title));
+if (SHOTS) await pg.screenshot({ path: SHOTS + "/dvp.png", fullPage: true });
+console.log("errors:", errs);
+await b.close();

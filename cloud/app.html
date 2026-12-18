@@ -214,6 +214,8 @@ button.chip.unhide:hover { background: var(--line); }
 .match-rank { font-weight: 600; color: var(--ink); }
 .match-rank.good { color: var(--accent); }
 .match-rank.bad { color: var(--danger); }
+.match-place { white-space: nowrap; }
+.match-place.good { color: var(--accent); } .match-place.bad { color: var(--danger); }
 .pill.rookie { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
 .pill.proj { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
 .alert-link { color: var(--danger); font-size: 13px; font-weight: 600; }
@@ -1044,33 +1046,45 @@ async function loadWeek(season, week, current) {
 // QB/RB/WR/TE/K/DEF come straight from Sleeper (each team defense's weekly "fan_pts_allow_*" stats).
 // For DL/LB/DB, add up the IDP points scored against each offense (using each defender's current team).
 const ALLOW_KEY = { QB: "fan_pts_allow_qb", RB: "fan_pts_allow_rb", WR: "fan_pts_allow_wr", TE: "fan_pts_allow_te", K: "fan_pts_allow_k", DEF: "fan_pts_allow_def" };
+// Each team's recent form: the average over its last DVP_GAMES games actually played (fewer early in the season).
+// Byes aren't games, and a game this week only counts once it's finished.
+const DVP_GAMES = 4;
 function computeDvp() {
-  const allow = {};
-  const add = (pos, team, pts) => { const m = (allow[pos] = allow[pos] || {}); const v = (m[team] = m[team] || { pts: 0, g: 0 }); v.pts += pts; v.g++; };
-  const oppByWeek = new Map();
+  const games = {}; // pos -> team -> [{ week, pts }]
+  const add = (pos, team, week, pts) => { const m = (games[pos] = games[pos] || {}); (m[team] = m[team] || []).push({ week, pts }); };
+  const oppByWeek = new Map(), status = new Map();
   for (const g of S.games || []) {
     if (!oppByWeek.has(g.week)) oppByWeek.set(g.week, new Map());
     oppByWeek.get(g.week).set(g.home, g.away).set(g.away, g.home);
+    status.set(g.week + "|" + g.home, g.status); status.set(g.week + "|" + g.away, g.status);
   }
+  const finished = (week, team) => { const st = status.get(week + "|" + team); return st == null || st === "complete"; };
   for (const { week, data } of WW.weeks || []) {
     const idp = {};
     for (const [pid, st] of Object.entries(data)) {
       const p = S.players[pid];
       if (!p) continue;
-      if (p.p === "DEF") { for (const [pos, k] of Object.entries(ALLOW_KEY)) add(pos, pid, st[k] || 0); continue; }
+      if (p.p === "DEF") {
+        if (!finished(week, pid)) continue;
+        for (const [pos, k] of Object.entries(ALLOW_KEY)) add(pos, pid, week, st[k] || 0);
+        continue;
+      }
       const g = cpos(p);
       if (!IDP.has(g)) continue;
       const opp = oppByWeek.get(week) && oppByWeek.get(week).get(p.t);
-      if (!opp) continue;
+      if (!opp || !finished(week, opp)) continue;
       idp[g] = idp[g] || {};
       idp[g][opp] = (idp[g][opp] || 0) + idpPoints(st);
     }
-    for (const [g, m] of Object.entries(idp)) for (const [team, pts] of Object.entries(m)) add(g, team, pts);
+    for (const [g, m] of Object.entries(idp)) for (const [team, pts] of Object.entries(m)) add(g, team, week, pts);
   }
   const ranks = {};
-  for (const [pos, m] of Object.entries(allow)) {
-    const list = Object.entries(m).filter(([, v]) => v.g).map(([t, v]) => [t, v.pts / v.g]).sort((a, b) => b[1] - a[1]);
-    ranks[pos] = { n: list.length, by: new Map(list.map(([t, avg], i) => [t, { rank: i + 1, avg }])) };
+  for (const [pos, m] of Object.entries(games)) {
+    const list = Object.entries(m).map(([t, gs]) => {
+      const recent = gs.sort((a, b) => b.week - a.week).slice(0, DVP_GAMES);
+      return [t, recent.reduce((n, x) => n + x.pts, 0) / recent.length, recent.length];
+    }).sort((a, b) => b[1] - a[1]);
+    ranks[pos] = { n: list.length, by: new Map(list.map(([t, avg, g], i) => [t, { rank: i + 1, avg, g }])) };
   }
   return ranks;
 }
@@ -1087,8 +1101,11 @@ function matchupLine(pid, extra = "") {
   if (!r) return h("div", { class: cls0 }, h("span", { class: "nw" }, `Wk ${S.week} ${o}`));
   const easy = r.rank <= n / 2, place = easy ? `${ordinal(r.rank)} easiest` : `${ordinal(n + 1 - r.rank)} toughest`;
   const cls = r.rank <= Math.round(n / 4) ? " good" : r.rank > n - Math.round(n / 4) ? " bad" : "";
-  return h("div", { class: cls0, title: `${opp} allows ${r.avg.toFixed(1)} fantasy points per game to ${g}s (rank ${r.rank} of ${n}, 1 = most allowed)` },
-    h("span", { class: "nw" }, `Wk ${S.week} ${o}`), " · ", h("span", { class: "match-rank" + cls }, `${opp} ${place} vs ${g}`));
+  const pl = g === "DEF" ? "defenses" : g + "s";
+  return h("div", { class: cls0, title: `${opp} has allowed ${r.avg.toFixed(1)} fantasy points per game to opposing ${pl} over its last ${r.g} game${r.g === 1 ? "" : "s"} played (rank ${r.rank} of ${n}, 1 = most allowed)` },
+    h("span", { class: "nw" }, `Wk ${S.week} ${o}`), " · ",
+    h("span", { class: "match-rank" + cls }, `${opp} allows ${r.avg.toFixed(1)} to ${pl} (last ${r.g})`), " · ",
+    h("span", { class: "match-place" + cls }, place));
 }
 // Load the season's stats in the background once, then redraw the suggestions with matchup ranks.
 function ensureDvp() {
